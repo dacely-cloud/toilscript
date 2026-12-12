@@ -341,6 +341,20 @@ function dbKindReason(kind: i32): string {
   }
 }
 
+/**
+ * Tests whether a type node is the plain `string` named type, with no namespace
+ * qualifier and no type arguments.
+ *
+ * A quoted literal in type position is erased to exactly this shape by `parseType`,
+ * so a string-literal union such as `"a" | "b"` arrives as a run of these nodes and
+ * can be folded rather than rejected. Mirrors the `isNull` test on `NamedTypeNode`.
+ */
+function isStringNamedType(type: TypeNode): bool {
+  if (type.kind != NodeKind.NamedType) return false;
+  let named = <NamedTypeNode>type;
+  return !named.name.next && !named.hasTypeArguments && named.name.identifier.text == "string";
+}
+
 /** Parser interface. */
 export class Parser extends DiagnosticEmitter {
 
@@ -1539,6 +1553,19 @@ export class Parser extends DiagnosticEmitter {
       let typeIsNull = type.kind == NodeKind.NamedType && (<NamedTypeNode>type).isNull;
       let nextTypeIsNull = nextType.kind == NodeKind.NamedType && (<NamedTypeNode>nextType).isNull;
       if (!typeIsNull && !nextTypeIsNull) {
+        // A quoted literal in type position is already erased to `string` above, so
+        // every member of a string-literal union arrives as the same named type. Fold
+        // it by extending the left range, exactly as the `null | null` case below does.
+        // `!next` keeps a namespaced type such as `Foo.string` from matching, and this
+        // branch runs only after the null checks so `string | null` stays nullable.
+        if (isStringNamedType(type) && isStringNamedType(nextType)) {
+          type.range.end = nextType.range.end;
+          // The right operand is parsed by a nested parseType call, which consumes a
+          // trailing `| null` itself and marks *that* node nullable. Carry the flag over,
+          // otherwise folding discards it and `"a" | "b" | null` silently loses nullability.
+          if (nextType.isNullable) type.isNullable = true;
+          continue;
+        }
         if (!suppressErrors) {
           this.error(
             DiagnosticCode.Not_implemented_0, nextType.range, "union types"
