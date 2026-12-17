@@ -4,10 +4,8 @@ import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
-import ts from "typescript";
+import { API } from "typescript/unstable/sync";
 
-const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const tmp = mkdtempSync(join(tmpdir(), "toil-editor-types-"));
 const write = (file, text) => writeFileSync(join(tmp, file), text);
@@ -66,17 +64,24 @@ export function run(): void {
   }));
   // Check the emitted declarations themselves without suppressing declaration
   // errors; the pre-existing AS standard library needs skipLibCheck in tsc.
-  const config = ts.readConfigFile(join(tmp, "tsconfig.json"), ts.sys.readFile);
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, tmp);
-  const program = ts.createProgram(parsed.fileNames, { ...parsed.options, skipLibCheck: false });
-  for (const file of [types, join(tmp, "types/second-tier.d.ts")]) {
-    const diagnostics = program.getSemanticDiagnostics(program.getSourceFile(file));
-    assert.deepEqual(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, " ")), []);
+  write("tsconfig.types.json", JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { skipLibCheck: false } }));
+  const api = new API({ cwd: tmp });
+  const project = join(tmp, "tsconfig.types.json");
+  const snapshot = api.updateSnapshot({ openProjects: [project] });
+  try {
+    const { program } = snapshot.getProject(project);
+    for (const file of [types, join(tmp, "types/second-tier.d.ts")]) {
+      assert.ok(program.getSourceFile(file), `${file} is part of the checked program`);
+      assert.deepEqual(program.getSemanticDiagnostics(file).map(d => d.text), []);
+    }
+  } finally {
+    snapshot.dispose();
+    api.close();
   }
-  for (const bin of [join(root, "node_modules/typescript/bin/tsc"), join(dirname(require.resolve("typescript7/package.json")), "bin/tsc")]) {
-    const positive = run(bin, ["-p", "tsconfig.json"]);
-    assert.equal(positive.status, 0, positive.stdout + positive.stderr);
-    write("negative.ts", `import { DashboardRecord } from './DashboardRecord';
+  const tsc = join(root, "node_modules/typescript/bin/tsc");
+  const positive = run(tsc, ["-p", "tsconfig.json"]);
+  assert.equal(positive.status, 0, positive.stdout + positive.stderr);
+  write("negative.ts", `import { DashboardRecord } from './DashboardRecord';
 const record = new DashboardRecord();
 class OrdinaryRecord {}
 new OrdinaryRecord().encode();
@@ -85,13 +90,12 @@ record.encode('unexpected');
 DashboardRecord.decode('wrong input');
 const text: string = DashboardRecord.decode(new Uint8Array(0));
 `);
-    const negative = run(bin, ["-p", "tsconfig.json"]);
-    assert.notEqual(negative.status, 0);
-    for (const diagnostic of ["Property 'encode' does not exist on type 'OrdinaryRecord'", "Property 'misspelledCodec'", "Expected 0 arguments", "not assignable to parameter of type 'Uint8Array'", "not assignable to type 'string'"]) {
-      assert.ok(negative.stdout.includes(diagnostic), negative.stdout + negative.stderr);
-    }
-    rmSync(join(tmp, "negative.ts"));
+  const negative = run(tsc, ["-p", "tsconfig.json"]);
+  assert.notEqual(negative.status, 0);
+  for (const diagnostic of ["Property 'encode' does not exist on type 'OrdinaryRecord'", "Property 'misspelledCodec'", "Expected 0 arguments", "not assignable to parameter of type 'Uint8Array'", "not assignable to type 'string'"]) {
+    assert.ok(negative.stdout.includes(diagnostic), negative.stdout + negative.stderr);
   }
+  rmSync(join(tmp, "negative.ts"));
   const { instance } = await WebAssembly.instantiate(readFileSync(output), {
     env: { abort() { throw new Error("codec runtime assertion failed"); } },
   });
@@ -101,7 +105,7 @@ const text: string = DashboardRecord.decode(new Uint8Array(0));
   const regenerated = run(join(root, "bin/toilscript.js"), ["DashboardRecord.ts", "--outFile", output, "--editorTypes", types, "--runtime", "stub"]);
   assert.equal(regenerated.status, 0, regenerated.stdout + regenerated.stderr);
   assert.doesNotMatch(readFileSync(types, "utf8"), /interface DashboardRecord/);
-  console.log("Editor codec types: TypeScript 6 + 7, real errors, regeneration, and Wasm parity PASS");
+  console.log("Editor codec types: TypeScript 7, real errors, regeneration, and Wasm parity PASS");
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

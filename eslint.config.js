@@ -1,8 +1,9 @@
 import eslint from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { defineConfig } from "eslint/config";
 import globals from "globals";
+import { parser, plugin } from "./scripts/eslint-dialect.js";
 
-export default tseslint.config(
+export default defineConfig(
     {
       ignores: [
         "node_modules/**",
@@ -125,40 +126,21 @@ export default tseslint.config(
         "**/*.ts"
       ],
       languageOptions: {
-        parser: tseslint.parser,
-        parserOptions: {
-          ecmaVersion: "latest",
-          sourceType: "module",
-          experimentalDecorators: true,
-          allowInvalidAST: true,
-          ecmaFeatures: {}
-        }
+        parser
       },
       plugins: {
-        "@typescript-eslint": tseslint.plugin
+        // Named after the plugin it stands in for, so that disable directives remain valid
+        "@typescript-eslint": plugin
       },
       rules: {
-        // Quite common in scenarios where an iteration starts at `current = this`.
-        "@typescript-eslint/no-this-alias": "off",
-
         // Interferes with tests and 64-bit literals
-        "@typescript-eslint/no-loss-of-precision": "off",
         "no-loss-of-precision": "off",
 
         // TypeScript handles this
         "no-redeclare": "off",
 
         // Disabled here, but enabled again for TypeScript files.
-        "@typescript-eslint/no-unused-vars": "off",
-
-        // We use require in some places
-        "@typescript-eslint/no-require-imports": "off",
-
-        // Allow unused expressions (used in some code patterns)
-        "@typescript-eslint/no-unused-expressions": "off",
-
-        // Empty object types are used in definitions
-        "@typescript-eslint/no-empty-object-type": "off"
+        "@typescript-eslint/no-unused-vars": "off"
       }
     },
 
@@ -190,19 +172,7 @@ export default tseslint.config(
       ],
       rules: {
         // ToilScript has its own globals
-        "no-undef": "off",
-
-        // Namespaces are quite useful in ToilScript
-        "@typescript-eslint/no-namespace": "off",
-
-        // There is actually codegen difference here
-        "@typescript-eslint/no-array-constructor": "off",
-
-        // Sometimes it can't be avoided to add a @ts-ignore
-        "@typescript-eslint/ban-ts-comment": "off",
-
-        // Utilized to achieve portability in some cases
-        "@typescript-eslint/no-non-null-assertion": "off",
+        "no-undef": "off"
       }
     },
 
@@ -217,15 +187,8 @@ export default tseslint.config(
         // There is an actual codegen difference here - TODO: revisit
         "no-cond-assign": "off",
 
-        // Not all types can be omitted in AS yet - TODO: revisit
-        "@typescript-eslint/no-inferrable-types": "off",
-
-        // Used rarely to reference internals that are not user-visible
-        "@typescript-eslint/triple-slash-reference": "off",
-
         // The compiler has its own `Function` class for example
-        "no-shadow-restricted-names": "off",
-        "@typescript-eslint/ban-types": "off"
+        "no-shadow-restricted-names": "off"
       }
     },
 
@@ -237,10 +200,7 @@ export default tseslint.config(
       ],
       rules: {
         // We are implementing with --noLib, so we shadow all the time
-        "no-shadow-restricted-names": "off",
-
-        // Similarly, sometimes we need the return type to be String, not string
-        "@typescript-eslint/ban-types": "off"
+        "no-shadow-restricted-names": "off"
       }
     },
 
@@ -252,30 +212,7 @@ export default tseslint.config(
       ],
       rules: {
         // Definition files have their own globals
-        "no-undef": "off",
-
-        // Often required to achieve compatibility with TypeScript
-        "@typescript-eslint/no-explicit-any": "off",
-
-        // Interfaces can be stubs here, i.e. not yet fully implemented
-        "@typescript-eslint/no-empty-object-type": "off",
-
-        // Definitions make use of `object` to model rather unusual constraints
-        "@typescript-eslint/ban-types": "off"
-      }
-    },
-
-    // === Compiler Definition rules (extends TypeScript rules) ================
-
-    {
-      files: [
-        "./dist/*.d.ts"
-      ],
-      rules: {
-        // Our definitions are complicated, and all attempts to describe them
-        // as modules have failed so far. As such, we re-export namespaces.
-        "@typescript-eslint/no-namespace": "off",
-        "@typescript-eslint/triple-slash-reference": "off"
+        "no-undef": "off"
       }
     },
 
@@ -317,17 +254,7 @@ export default tseslint.config(
         "no-dupe-args": "off",
         "constructor-super": "off",
         "use-isnan": "off",
-        "@typescript-eslint/no-namespace": "off",
-        "@typescript-eslint/no-unused-vars": "off",
-        "@typescript-eslint/no-empty-function": "off",
-        "@typescript-eslint/no-non-null-assertion": "off",
-        "@typescript-eslint/no-extra-semi": "off",
-        "@typescript-eslint/no-inferrable-types": "off",
-        "@typescript-eslint/ban-types": "off",
-        "@typescript-eslint/triple-slash-reference": "off",
-        "@typescript-eslint/ban-ts-comment": "off",
-        "@typescript-eslint/no-extra-non-null-assertion": "off",
-        "@typescript-eslint/no-empty-object-type": "off"
+        "@typescript-eslint/no-unused-vars": "off"
       }
     },
 );
