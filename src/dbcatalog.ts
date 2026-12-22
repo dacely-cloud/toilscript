@@ -692,10 +692,49 @@ export function validateUniqueDecorators(program: Program): void {
   }
 }
 
-// `toildb.types` custom section: the field layout of EVERY `@data` type, so the
-// deploy gate can resolve a NESTED `@data` field (e.g. `addr: Address`) and
-// compare its layout recursively - a flat catalog hash alone misses a change to a
-// nested type. Wire format (little-endian):
+/** Names of the `@data` types reachable from the key and value types of all collections. */
+function storedTypes(sources: Source[], fieldsByName: Map<string, FieldLayout[]>): Set<string> {
+  let pending = new Array<string>();
+  for (let i = 0, k = sources.length; i < k; ++i) {
+    let source = sources[i];
+    if (source.isLibrary) continue;
+    let statements = source.statements;
+    for (let j = 0, l = statements.length; j < l; ++j) {
+      let statement = statements[j];
+      if (statement.kind != NodeKind.ClassDeclaration) continue;
+      let cls = <ClassDeclaration>statement;
+      if (!hasDeco(cls.decorators, DecoratorKind.Database)) continue;
+      let members = cls.members;
+      for (let m = 0, mk = members.length; m < mk; ++m) {
+        let member = members[m];
+        if (member.kind != NodeKind.FieldDeclaration) continue;
+        let field = <FieldDeclaration>member;
+        if (decoOf(field.decorators, DecoratorKind.Collection) == null) continue;
+        let typeNode = field.type;
+        if (typeNode == null || !(typeNode instanceof NamedTypeNode)) continue;
+        pending.push(namedArg(<NamedTypeNode>typeNode, 0));
+        pending.push(namedArg(<NamedTypeNode>typeNode, 1));
+      }
+    }
+  }
+  let stored = new Set<string>();
+  for (let i = 0; i < pending.length; ++i) { // grows while iterating
+    let name = pending[i];
+    if (stored.has(name) || !fieldsByName.has(name)) continue;
+    stored.add(name);
+    let fields = <FieldLayout[]>fieldsByName.get(name);
+    for (let f = 0, fn = fields.length; f < fn; ++f) pending.push(fields[f].typeName);
+  }
+  return stored;
+}
+
+// `toildb.types` custom section: the field layout of every `@data` type STORED in a
+// collection, directly or nested in a stored type, so the deploy gate can resolve a
+// NESTED `@data` field (e.g. `addr: Address`) and compare its layout recursively - a
+// flat catalog hash alone misses a change to a nested type. The gate starts from the
+// value types of `toildb.catalog` and follows field types, so a type that is only a
+// request body or a response can never be looked up. It is left out: the section is
+// repeated in the hot, cold and stream artifacts. Wire format (little-endian):
 //   u16 n_types, per type: u32 name_len,name,
 //     u16 n_fields, per field: u32 name_len,name u32 type_len,type u8 is_array
 export function buildToilDbTypes(program: Program): Uint8Array | null {
@@ -726,11 +765,13 @@ export function buildToilDbTypes(program: Program): Uint8Array | null {
       fieldsByName.set(name, dataFields(cls));
     }
   }
-  if (names.length == 0) return null;
+  let stored = storedTypes(sources, fieldsByName);
+  if (stored.size == 0) return null;
   let w = new CatWriter();
-  w.u16(names.length);
+  w.u16(stored.size);
   for (let i = 0, k = names.length; i < k; ++i) {
     let name = names[i];
+    if (!stored.has(name)) continue;
     w.str(name);
     let fields = <FieldLayout[]>fieldsByName.get(name);
     w.u16(fields.length);

@@ -19,6 +19,13 @@ class User {
   addr: Address = new Address();
 }
 
+// Never stored, so the registry leaves it out although it holds a stored type.
+@data
+class AddressRequest {
+  addr: Address = new Address();
+  note: string = "";
+}
+
 @database
 class App {
   @collection users: Documents<UserId, User>;
@@ -26,4 +33,8 @@ class App {
 
 export function probe(): u64 {
   return App.users.require(new UserId()).id;
+}
+
+export function request(): i32 {
+  return new AddressRequest().encode().length;
 }

@@ -129,7 +129,7 @@ function decodeCatalog(p) {
             const replication = u8(), placement = u8();
             const fillMaxWaitMs = u32(), fillAllowStale = u8();
             const nFields = u16();
-            for (let f = 0; f < nFields; f++) { str(); str(); u8(); }
+            for (let f = 0; f < nFields; f++) { str(); str(); u8(); u8(); }
             const nMig = u16();
             const migratableFrom = [];
             for (let mi = 0; mi < nMig; mi++) migratableFrom.push(u32());
@@ -296,6 +296,8 @@ const addr = types["Address"];
 if (addr.length !== 2 || addr[0].name !== "street" || addr[0].typeName !== "string" || addr[1].name !== "zip")
     fail(`nested: Address layout wrong: ${JSON.stringify(addr)}`);
 if (!types["User"]) fail("nested: User missing from type registry");
+if (!types["UserId"]) fail("nested: the key type UserId missing from type registry");
+if (types["AddressRequest"]) fail("nested: a type no collection stores is in the type registry");
 
 // --- (h) the RECURSIVE schema_version: the `users` collection's emitted version
 //      hashes THROUGH the nested Address type, and is the pinned cross-repo
