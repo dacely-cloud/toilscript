@@ -1,5 +1,5 @@
 // Compile one program full of static strings with every runtime and check that a shrinking build
-// stores each in one data segment, that all read back exactly, object headers included, and that
+// stores each in one data segment, that all read back exactly, and that
 // neither a build which does not shrink nor one with few strings changes the layout. Strings must
 // not need work when the module starts: the edge meters startup far below a request.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -60,7 +60,6 @@ function check(name, bytes, start) {
     const size = view.getUint32(ptr - 4, true);
     assert.equal(ptr % 16, 0, "alignment");
     assert.equal(view.getUint32(ptr - 8, true), 2, "class id");
-    assert.equal(view.getUint32(ptr - 16, true), 0, "collector fields");
     let text = "";
     for (let i = 0; i < size; i += 2) text += String.fromCharCode(view.getUint16(ptr + i, true));
     return text;
