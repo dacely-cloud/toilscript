@@ -4,7 +4,7 @@ import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const tmp = mkdtempSync(join(tmpdir(), "toil-editor-types-"));
@@ -67,9 +67,9 @@ export function run(): void {
   write("tsconfig.types.json", JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { skipLibCheck: false } }));
   const api = new API({ cwd: tmp });
   const project = join(tmp, "tsconfig.types.json");
-  const snapshot = api.updateSnapshot({ openProjects: [project] });
+  const snapshot = api.createSnapshot({ openProjects: [project] });
   try {
-    const { program } = snapshot.getProject(project);
+    const { program } = snapshot.getConfiguredProject(project);
     for (const file of [types, join(tmp, "types/second-tier.d.ts")]) {
       assert.ok(program.getSourceFile(file), `${file} is part of the checked program`);
       assert.deepEqual(program.getSemanticDiagnostics(file).map(d => d.text), []);

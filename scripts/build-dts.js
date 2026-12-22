@@ -4,8 +4,8 @@ import { globSync } from "glob";
 import { createRequire } from "module";
 import os from "os";
 import pathUtil from "path";
-import { SyntaxKind, isTypeNode } from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
+import { SyntaxKind, isTypeNode } from "typescript/ast";
+import { API } from "typescript/sync";
 import { fileURLToPath } from 'url';
 import { debuglog } from "util";
 
@@ -61,9 +61,9 @@ class Compiler {
 
   /** Opens the project of the specified `tsconfig.json`. */
   openProject(configFile) {
-    const snapshot = this.api.updateSnapshot({ openProjects: [ configFile ] });
+    const snapshot = this.api.createSnapshot({ openProjects: [ configFile ] });
     this.snapshots.push(snapshot);
-    const project = snapshot.getProject(configFile);
+    const project = snapshot.getConfiguredProject(configFile);
     if (!project) throw new Error(`Unable to open project "${configFile}"`);
     return project;
   }
@@ -166,8 +166,8 @@ const generate = (() => {
     debug(`project = "${tsconfigFilename}"`);
 
     const nonEmptyLineStart = /\n(?!\n|$)/g;
-    const { compilerOptions, program } = compiler.openProject(tsconfigFilename);
-    const baseDir = pathUtil.resolve(compilerOptions.rootDir || options.project);
+    const { program } = compiler.openProject(tsconfigFilename);
+    const baseDir = pathUtil.resolve(program.getCompilerOptions().rootDir || options.project);
     const outDir = compiler.emitDeclarations(tsconfigFilename);
     const declarations = compiler.openDeclarations(outDir).program;
 
@@ -328,8 +328,7 @@ function transformTypes(compiler, source) {
   visit(sourceFile);
   text += source.slice(cursorPosition);
   debug("  replaced " + numReplaced + " AS types with TS types");
-  const result = compiler.parseDeclaration(text);
-  return result.project.emitter.printNode(result.sourceFile);
+  return compiler.api.printer.printNode(compiler.parseDeclaration(text).sourceFile);
 }
 
 const prefix = "types:toilscript";
