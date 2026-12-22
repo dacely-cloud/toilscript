@@ -243,6 +243,9 @@ export const defaultFeatures = Feature.MutableGlobals
                              | Feature.NontrappingF2I
                              | Feature.BulkMemory;
 
+/** Number of static strings from which a shrinking build compacts them. */
+const COMPACT_STRINGS_THRESHOLD = 256;
+
 /** Compiler options. */
 export class Options {
   constructor() { /* as internref */ }
@@ -734,6 +737,7 @@ export class Compiler extends DiagnosticEmitter {
     }
 
     // setup default memory & table
+    this.compactStaticStrings();
     this.initDefaultMemory(memoryOffset);
     this.initDefaultTable();
 
@@ -2251,6 +2255,23 @@ export class Compiler extends DiagnosticEmitter {
     let ptr = this.ensureStaticStringPtr(stringValue);
     this.currentType = this.program.stringInstance.type;
     return this.module.usize(ptr);
+  }
+
+  /** Clears the allocator's size field of static strings, where a shrinking build has many.
+   *
+   *  Only resizing a block reads the field, and a static string is never resized. Next to the zero
+   *  collector fields it is what keeps a string's data from being one segment: it costs a segment
+   *  of its own, about 10 bytes per string, which adds up in a program with thousands of messages.
+   *  Few strings are left as they are, so small modules keep the layout described in the runtime.
+   */
+  private compactStaticStrings(): void {
+    let segments = this.stringSegments;
+    if (this.options.shrinkLevelHint < 1 || segments.size < COMPACT_STRINGS_THRESHOLD) return;
+    let usizeSize = this.options.usizeType.byteSize;
+    for (let _keys = Map_keys(segments), i = 0, k = _keys.length; i < k; ++i) {
+      let buffer = assert(segments.get(_keys[i])).buffer;
+      for (let j = 0; j < usizeSize; ++j) buffer[j] = 0;
+    }
   }
 
   /** Ensures that a string exists in static memory and returns a pointer to it. Deduplicates. */
