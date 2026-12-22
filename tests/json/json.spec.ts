@@ -231,7 +231,64 @@ function testLargeStrings(): void {
     assert(JSON.parse('"raw' + String.fromCharCode(0) + 'nul"').isError());
 }
 
+function testObjectKeys(): void {
+    // One value per key: the last one wins and keeps the position of the first, as in JavaScript.
+    const twice = JSON.parse('{"a":1,"n":1,"z":3,"n":2}');
+    assert(twice.length() == 3);
+    assert(twice.get("n").asI64() == 2);
+    assert(twice.toString() == '{"a":1,"n":2,"z":3}');
+    assert(JSON.parse('{"\\u006e":1,"n":2}').toString() == '{"n":2}');
+    assert(JSON.parse('{"n":{"a":1},"n":null}').get("n").isNull());
+    const set = JSON.parse('{"n":1,"m":2}').set("n", JSON.of<i32>(5));
+    assert(set.get("n").asI64() == 5);
+    assert(set.toString() == '{"n":5,"m":2}');
+    // The returned keys belong to the caller.
+    const keys = set.objectKeys();
+    keys.reverse();
+    keys.push("x");
+    assert(set.toString() == '{"n":5,"m":2}');
+    assert(set.get("m").asI64() == 2);
+
+    // Same rules above the size where lookups switch from a scan to the index, with keys that are
+    // empty, prefixes of each other, or differ only in a zero character or a high bit.
+    const names: string[] = ["", "\0", "\0\0", "a", "a\0", "aa", "aaa", "\u8000", "\u0080", "ab", "b", "\uffff", "\ud800"];
+    for (let i = 0; i < 300; i++) names.push("key" + i.toString());
+    const big = JSON.obj();
+    for (let i = 0; i < names.length; i++) {
+        assert(!big.has(names[i]));
+        big.set(names[i], JSON.of<i32>(i));
+        assert(big.length() == i + 1);
+    }
+    for (let i = names.length - 1; i >= 0; i--) {
+        assert(big.get(names[i]).asI64() == i);
+        big.set(names[i], JSON.of<i32>(-i));
+    }
+    assert(big.length() == names.length);
+    const order = big.objectKeys();
+    for (let i = 0; i < names.length; i++) {
+        assert(order[i] == names[i]);
+        assert(big.get(names[i]).asI64() == -i);
+    }
+    assert(!big.has("key300"));
+    assert(!big.has("ke"));
+    assert(big.get("aaaa").isNull());
+    assert(JSON.parse(big.toString()).toString() == big.toString());
+}
+
+/** Parse an object of `count` members and return its size. Kinds: 0 distinct keys, 1 one repeated
+ *  key, 2 distinct keys that each extend the one before, up to 200 characters. */
+export function parseMembers(kind: i32, count: i32): i32 {
+    const parts = new Array<string>(count);
+    const stem = "k".repeat(200);
+    for (let i = 0; i < count; i++) {
+        const key = kind == 0 ? "key" + i.toString() : kind == 1 ? "key" : stem.substring(0, i % 200) + i.toString();
+        parts[i] = '"' + key + '":1';
+    }
+    return JSON.parse("{" + parts.join(",") + "}").length();
+}
+
 export function runAll(): void {
+    testObjectKeys();
     testLargeStrings();
     testFactoriesAndKinds();
     testToString();

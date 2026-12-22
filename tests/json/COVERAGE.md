@@ -28,6 +28,9 @@ Every runtime branch of `json.ts` is exercised by at least one assertion:
 - accessors `asBool` / `asF64` / `asI64` / `asU64` across every number sub-kind
   and off-kind; `asString`; `length` / `at` (in range, negative, out of range,
   non-array) / `has` / `get` / `objectKeys`.
+- `set` and object parsing with a repeated key, and `KeyIndex`: keys below and
+  above the scan size, empty, prefixes, zero and high code units, replaced and
+  absent. `run.mjs` also bounds the time of objects with very many members.
 - `parse` / `Parser`: every value kind; numbers (unsigned, signed, u64 max,
   fraction, exponent lower `e` and upper `E`, exponent sign); strings (every
   escape, `\u` with digit / a-f / A-F, invalid `\u`); whitespace (space, tab,

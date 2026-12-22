@@ -969,7 +969,7 @@ declare class JSON {
 
   /** Append a value to a JSON array; returns `this` for chaining. */
   push(value: JSON): JSON;
-  /** Set a key on a JSON object; returns `this` for chaining. */
+  /** Set a key on a JSON object, replacing its value if it exists; returns `this` for chaining. */
   set(key: string, value: JSON): JSON;
 
   isNull(): bool;
@@ -993,7 +993,7 @@ declare class JSON {
   has(key: string): bool;
   /** Value for `key` on an object. */
   get(key: string): JSON;
-  /** The keys of an object. */
+  /** The keys of an object in insertion order, as a new array. */
   objectKeys(): Array<string>;
 
   /** Serialize this value tree to a JSON string. */
