@@ -715,8 +715,14 @@ function emitRestClient(surface: RpcSurface, dataNames: Set<string>): string {
   if (surface.rest.length == 0) return "";
   let out = "// Generated REST fetch client. Reached as `Server.REST.<controller>.<route>(args)`.\n";
   out += "function __toilUrl(pattern: string, params?: Record<string, string | number | bigint>, query?: Record<string, string | number | bigint>): string {\n";
-  out += "    let path = pattern;\n";
-  out += "    if (params) for (const k in params) path = path.replace(\":\" + k, encodeURIComponent(String(params[k])));\n";
+  // Mirrors the server's matcher: a parameter is a whole `:name` segment. An empty value or a dot
+  // segment would make the browser request another route (or, as `//host`, another server).
+  out += "    let path = pattern.split(\"/\").map((segment) => {\n";
+  out += "        if (!params || segment.length < 2 || segment[0] !== \":\") return segment;\n";
+  out += "        const value = String(params[segment.slice(1)]);\n";
+  out += "        if (value === \"\" || value === \".\" || value === \"..\") throw new Error(`Invalid path parameter ${JSON.stringify(segment.slice(1))} for ${pattern}: ${JSON.stringify(value)}`);\n";
+  out += "        return encodeURIComponent(value);\n";
+  out += "    }).join(\"/\");\n";
   out += "    if (query) {\n";
   out += "        const usp = new URLSearchParams();\n";
   out += "        for (const k in query) usp.set(k, String(query[k]));\n";
