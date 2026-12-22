@@ -317,8 +317,10 @@ declare class Documents<K, V> {
   scan(limit:i32,cursor?:Uint8Array|null):DocumentPage<K,V>;
   get(key: K): V | null;
   require(key: K): V;
+  /** Whether the record exists. Traps when the store cannot tell. */
   exists(key: K): bool;
   getMany(keys: K[]): (V | null)[];
+  /** Create the record if absent. False when it exists, or when `Db.lastError()` names a failure. */
   create(key: K, value: V): bool;
   patch(key: K, value: V): V;
   /** Replace if stored bytes equal expected; null expects absence. Owner-cell only,
@@ -337,7 +339,7 @@ declare class Documents<K, V> {
    *  the same tenant's own writes. See {@link UpsertResult}. */
   upsert(key: K, value: V): UpsertResult;
   /** Submit a replacement of an existing record; true when accepted, false on
-   *  absence or rejection. Does not compare against an earlier application read. */
+   *  absence or rejection (see `Db.lastError()`). Does not compare against an earlier application read. */
   enqueue(key: K, value: V): bool;
   delete(key: K): void;
   getDelete(key: K): V | null;
@@ -364,7 +366,8 @@ declare class Unique<K, V> {
   /** Bounded owner lookup in input order; null for unclaimed keys. */
   lookupMany(keys: K[]): Array<V | null>;
   claim(key: K, value: V): ClaimResult<V>;
-  release(key: K, value: V): void;
+  /** Release `key`. False when another value owns it; traps when the release failed. */
+  release(key: K, value: V): bool;
 }
 
 /** A page in encoded-member byte order, with an opaque continuation cursor. */
@@ -388,6 +391,7 @@ declare class MembershipPage<M> {
 
 /** An unordered set (spec 7.3): followers, tags, ACLs, room members. */
 declare class Membership<K, M> {
+  /** Whether `member` is in the set. Traps when the store cannot tell. */
   contains(key: K, member: M): bool;
   add(key: K, member: M): void;
   remove(key: K, member: M): void;
@@ -399,7 +403,9 @@ declare class Membership<K, M> {
 declare class Capacity<K> {
   available(key: K): i64;
   reserve(key: K, amount: i64, ttlMs: i64): u64;
+  /** Finalize a hold. False when the id is not valid, or when `Db.lastError()` names a failure. */
   confirm(key: K, reservationId: u64): bool;
+  /** Release a hold. False when it is not held, or when `Db.lastError()` names a failure. */
   cancel(key: K, reservationId: u64): bool;
   setTotal(key: K, total: i64): void;
 }
@@ -608,7 +614,8 @@ declare class Db {
   static runDerive(database: string, method: string, body: () => void): void;
   static changes(): DbChanges;
   static budget(): DbBudget;
-  /** The failure recorded by the most recent read that returned `null`. */
+  /** The failure recorded by the most recent read that returned `null`, or `create`, `enqueue`,
+   *  `confirm` or `cancel` that returned `false`. */
   static lastError(): DbError;
   /** Decode a raw negative host status into its typed failure. */
   static errorOf(status: i32): DbError;
