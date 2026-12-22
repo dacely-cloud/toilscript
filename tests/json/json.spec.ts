@@ -287,7 +287,34 @@ export function parseMembers(kind: i32, count: i32): i32 {
     return JSON.parse("{" + parts.join(",") + "}").length();
 }
 
+function testIntegerRange(): void {
+    // Exact up to the ends of the 64-bit ranges, then the nearest double, as in JavaScript.
+    assert(JSON.parse("18446744073709551615").asU64() == u64.MAX_VALUE);
+    assert(JSON.parse("-9223372036854775808").asI64() == i64.MIN_VALUE);
+    assert(JSON.parse("9223372036854775807").asI64() == i64.MAX_VALUE);
+    assert(JSON.parse("18446744073709551616").asF64() == 18446744073709551616.0);
+    assert(JSON.parse("18446744073709551617").asU64() == u64.MAX_VALUE);
+    assert(JSON.parse("99999999999999999999").asF64() == 1e20);
+    assert(JSON.parse("99999999999999999999").asU64() == u64.MAX_VALUE);
+    assert(JSON.parse("184467440737095516150").asF64() == 184467440737095516150.0);
+    assert(JSON.parse("-9223372036854775809").asF64() == -9223372036854775809.0);
+    assert(JSON.parse("-9223372036854775809").asI64() == i64.MIN_VALUE);
+    assert(JSON.parse("-99999999999999999999").asF64() == -1e20);
+    assert(JSON.parse("9223372036854775808").asI64() == i64.MAX_VALUE);
+    assert(JSON.of<u64>(u64.MAX_VALUE).asI64() == i64.MAX_VALUE);
+    // JSON has no leading zeros.
+    assert(JSON.parse("0").asU64() == 0);
+    assert(JSON.parse("-0").asI64() == 0);
+    assert(JSON.parse("0.5").asF64() == 0.5);
+    assert(JSON.parse("0e1").asF64() == 0);
+    assert(JSON.parse("01").isError());
+    assert(JSON.parse("-01").isError());
+    assert(JSON.parse("00").isError());
+    assert(JSON.parse("01.5").isError());
+}
+
 export function runAll(): void {
+    testIntegerRange();
     testObjectKeys();
     testLargeStrings();
     testFactoriesAndKinds();

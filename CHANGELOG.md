@@ -4,6 +4,7 @@
 
 - Never compile a route without the guard its author wrote. `@ratelimit` accepts constant expressions and named constants (`5 * MINUTE`), and works on a `@rest` or `@service` class for every route without a limit of its own. Anything that cannot become a guard is now a compile error: other argument shapes, `@auth` with arguments, guards on streams, plain functions and methods without a route, names such as `@Auth` or `@rateLimit`, and a controller that extends a guarded class without repeating the guard. A transform that implements such a name itself must remove the decorator.
 - Keep one value per key in `JSON` objects. `set` replaces an existing key, `JSON.parse` keeps the last value like JavaScript, and `objectKeys()` returns a copy. Lookups in objects with more than 16 keys use an index whose cost clients cannot raise by choosing the keys: reading all members of a 10,000-key object takes 1 ms instead of 119 ms.
+- Read JSON integers beyond 64 bits as the nearest double, like JavaScript, instead of wrapping them to a small value, and reject leading zeros. `asI64()` of a number above the signed range returns `i64.MAX_VALUE`, not a negative value.
 
 ## [v0.1.68] - 2026-11-17
 

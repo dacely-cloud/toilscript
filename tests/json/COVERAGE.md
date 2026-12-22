@@ -31,7 +31,8 @@ Every runtime branch of `json.ts` is exercised by at least one assertion:
 - `set` and object parsing with a repeated key, and `KeyIndex`: keys below and
   above the scan size, empty, prefixes, zero and high code units, replaced and
   absent. `run.mjs` also bounds the time of objects with very many members.
-- `parse` / `Parser`: every value kind; numbers (unsigned, signed, u64 max,
+- `parse` / `Parser`: every value kind; numbers (unsigned, signed, both ends of the
+  64-bit ranges and one past them, leading zeros, u64 max,
   fraction, exponent lower `e` and upper `E`, exponent sign); strings (every
   escape, `\u` with digit / a-f / A-F, invalid `\u`); whitespace (space, tab,
   newline, carriage return, trailing); arrays and objects (empty, populated,

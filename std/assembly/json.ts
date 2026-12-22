@@ -154,7 +154,8 @@ export class JSON {
         if (this.kind == JSON.STR) return this.str.length ? i64.parse(this.str) : 0;
         if (this.kind != JSON.NUM) return 0;
         if (this.numKind == JSON.N_I64) return this.inum;
-        if (this.numKind == JSON.N_U64) return <i64>this.unum;
+        // Numbers above the signed range read as its end, never as a negative value.
+        if (this.numKind == JSON.N_U64) return <i64>min<u64>(this.unum, <u64>i64.MAX_VALUE);
         return <i64>this.fnum;
     }
 
@@ -548,7 +549,10 @@ class Parser {
             this.pos++;
             intDigits++;
         }
-        if (intDigits == 0) return this.fail("invalid number");
+        // JSON allows a zero in front only when it is the whole integer part.
+        if (intDigits == 0 || (intDigits > 1 && this.src.charCodeAt(this.pos - intDigits) == 0x30)) {
+            return this.fail("invalid number");
+        }
         if (!this.atEnd() && this.peek() == 0x2e) {
             isFloating = true;
             this.pos++;
@@ -571,15 +575,18 @@ class Parser {
             if (exp == 0) return this.fail("invalid number");
         }
         const slice = this.src.substring(start, this.pos);
-        if (isFloating) return JSON.fromF64(parseFloat(slice));
-        if (slice.charCodeAt(0) == 0x2d) {
-            let v: i64 = 0;
-            for (let i = 1, n = slice.length; i < n; i++) v = v * 10 - <i64>(slice.charCodeAt(i) - 0x30);
-            return JSON.fromI64(v);
-        }
+        // Integers stay exact while 64 bits hold them. Larger ones become the nearest double, as in
+        // JavaScript, so that a range check never sees a small wrapped value.
+        const negative = slice.charCodeAt(0) == 0x2d;
+        const limit: u64 = negative ? <u64>1 << 63 : u64.MAX_VALUE;
         let v: u64 = 0;
-        for (let i = 0, n = slice.length; i < n; i++) v = v * 10 + <u64>(slice.charCodeAt(i) - 0x30);
-        return JSON.fromU64(v);
+        for (let i = <i32>negative, n = slice.length; i < n && !isFloating; i++) {
+            const digit = <u64>(slice.charCodeAt(i) - 0x30);
+            if (v > (limit - digit) / 10) isFloating = true;
+            else v = v * 10 + digit;
+        }
+        if (isFloating) return JSON.fromF64(parseFloat(slice));
+        return negative ? JSON.fromI64(-<i64>v) : JSON.fromU64(v);
     }
 
     private parseArray(): JSON {
