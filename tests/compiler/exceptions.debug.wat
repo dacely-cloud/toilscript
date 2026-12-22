@@ -48,10 +48,12 @@
  (global $exceptions/multiReturnFinallyCount (mut i32) (i32.const 0))
  (global $exceptions/finallyReturnSuppressedExceptionRan (mut i32) (i32.const 0))
  (global $~lib/builtins/usize.MAX_VALUE i32 (i32.const -1))
- (global $~lib/rt/__rtti_base i32 (i32.const 3952))
- (global $~lib/memory/__data_end i32 (i32.const 4012))
- (global $~lib/memory/__stack_pointer (mut i32) (i32.const 36780))
- (global $~lib/memory/__heap_base i32 (i32.const 36780))
+ (global $exceptions/trace (mut i32) (i32.const 192))
+ (global $~argumentsLength (mut i32) (i32.const 0))
+ (global $~lib/rt/__rtti_base i32 (i32.const 5104))
+ (global $~lib/memory/__data_end i32 (i32.const 5168))
+ (global $~lib/memory/__stack_pointer (mut i32) (i32.const 37936))
+ (global $~lib/memory/__heap_base i32 (i32.const 37936))
  (memory $0 1)
  (data $0 (i32.const 12) "<\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00(\00\00\00A\00l\00l\00o\00c\00a\00t\00i\00o\00n\00 \00t\00o\00o\00 \00l\00a\00r\00g\00e\00\00\00\00\00")
  (data $1 (i32.const 80) "\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
@@ -109,9 +111,44 @@
  (data $53 (i32.const 3788) ",\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\12\00\00\00t\00y\00p\00e\00 \00t\00e\00s\00t\00\00\00\00\00\00\00\00\00\00\00")
  (data $54 (i32.const 3836) ",\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\1c\00\00\00c\00u\00s\00t\00o\00m\00 \00e\00r\00r\00o\00r\00 \002\00")
  (data $55 (i32.const 3884) "<\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00 \00\00\00i\00n\00v\00a\00l\00i\00d\00 \00d\00o\00w\00n\00c\00a\00s\00t\00\00\00\00\00\00\00\00\00\00\00\00\00")
- (data $56 (i32.const 3952) "\0e\00\00\00 \00\00\00 \00\00\00 \00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00 \00\00\00 \00\00\00\00\00\00\00 \00\00\00\02\t\00\00 \00\00\00 \00\00\00")
- (table $0 1 1 funcref)
- (elem $0 (i32.const 1))
+ (data $56 (i32.const 3948) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00t\00\00\00\00\00\00\00\00\00\00\00")
+ (data $57 (i32.const 3980) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00f\00\00\00\00\00\00\00\00\00\00\00")
+ (data $58 (i32.const 4012) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00e\00\00\00\00\00\00\00\00\00\00\00")
+ (data $59 (i32.const 4044) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\01\00\00\00\00\00\00\00\00\00\00\00")
+ (data $60 (i32.const 4076) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00=\00\00\00\00\00\00\00\00\00\00\00")
+ (data $61 (i32.const 4108) ",\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\10\00\00\00t\00f\00t\00f\00f\00e\00=\002\00\00\00\00\00\00\00\00\00\00\00\00\00")
+ (data $62 (i32.const 4156) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00a\00\00\00\00\00\00\00\00\00\00\00")
+ (data $63 (i32.const 4188) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\02\00\00\00\00\00\00\00\00\00\00\00")
+ (data $64 (i32.const 4220) ",\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\10\00\00\00f\00a\00f\00f\00a\00f\00=\002\00\00\00\00\00\00\00\00\00\00\00\00\00")
+ (data $65 (i32.const 4268) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\06\00\00\00o\00d\00d\00\00\00\00\00\00\00")
+ (data $66 (i32.const 4300) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\03\00\00\00\00\00\00\00\00\00\00\00")
+ (data $67 (i32.const 4332) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\0c\00\00\001\002\003\003\00=\007\00")
+ (data $68 (i32.const 4364) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00l\00\00\00\00\00\00\00\00\00\00\00")
+ (data $69 (i32.const 4396) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00s\00\00\00\00\00\00\00\00\00\00\00")
+ (data $70 (i32.const 4428) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00d\00\00\00\00\00\00\00\00\00\00\00")
+ (data $71 (i32.const 4460) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\04\00\00\00\00\00\00\00\00\00\00\00")
+ (data $72 (i32.const 4492) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\0c\00\00\00l\00l\00s\00f\00=\002\00")
+ (data $73 (i32.const 4524) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00i\00\00\00\00\00\00\00\00\00\00\00")
+ (data $74 (i32.const 4556) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00o\00\00\00\00\00\00\00\00\00\00\00")
+ (data $75 (i32.const 4588) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\05\00\00\00\00\00\00\00\00\00\00\00")
+ (data $76 (i32.const 4620) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\0c\00\00\00i\00o\00i\00o\00=\001\00")
+ (data $77 (i32.const 4652) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00r\00\00\00\00\00\00\00\00\00\00\00")
+ (data $78 (i32.const 4684) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\06\00\00\00\00\00\00\00\00\00\00\00")
+ (data $79 (i32.const 4716) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\n\00\00\00r\00i\00o\00=\001\00\00\00")
+ (data $80 (i32.const 4748) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\07\00\00\00\00\00\00\00\00\00\00\00")
+ (data $81 (i32.const 4780) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\n\00\00\00i\00a\00o\00=\001\00\00\00")
+ (data $82 (i32.const 4812) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00b\00\00\00\00\00\00\00\00\00\00\00")
+ (data $83 (i32.const 4844) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00c\00\00\00\00\00\00\00\00\00\00\00")
+ (data $84 (i32.const 4876) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\08\00\00\00\00\00\00\00\00\00\00\00")
+ (data $85 (i32.const 4908) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\n\00\00\00b\00c\00=\001\002\00\00\00")
+ (data $86 (i32.const 4940) "\1c\00\00\00\00\00\00\00\00\00\00\00\0e\00\00\00\08\00\00\00\t\00\00\00\00\00\00\00\00\00\00\00")
+ (data $87 (i32.const 4972) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\08\00\00\00f\00a\00=\002\00\00\00\00\00")
+ (data $88 (i32.const 5004) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\02\00\00\00v\00\00\00\00\00\00\00\00\00\00\00")
+ (data $89 (i32.const 5036) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\04\00\00\00v\00f\00\00\00\00\00\00\00\00\00")
+ (data $90 (i32.const 5068) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\08\00\00\00f\00f\00f\00f\00\00\00\00\00")
+ (data $91 (i32.const 5104) "\0f\00\00\00 \00\00\00 \00\00\00 \00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00 \00\00\00 \00\00\00\00\00\00\00 \00\00\00\02\t\00\00 \00\00\00 \00\00\00\00\00\00\00")
+ (table $0 10 10 funcref)
+ (elem $0 (i32.const 1) $start:exceptions~anonymous|0 $start:exceptions~anonymous|1 $start:exceptions~anonymous|2 $start:exceptions~anonymous|3 $start:exceptions~anonymous|4 $start:exceptions~anonymous|5 $start:exceptions~anonymous|6 $start:exceptions~anonymous|7 $start:exceptions~anonymous|8)
  (tag $error (type $4) (param i32))
  (export "memory" (memory $0))
  (start $~start)
@@ -2974,6 +3011,8 @@
  )
  (func $exceptions/testFinally
   (local $0 i32)
+  i32.const 0
+  local.set $0
   try $try_finally|0
   catch_all
    i32.const 1
@@ -2982,12 +3021,6 @@
   end
   i32.const 1
   global.set $exceptions/finallyRan
-  local.get $0
-  i32.const 1
-  i32.eq
-  if
-   return
-  end
  )
  (func $exceptions/testNested (result i32)
   (local $e i32)
@@ -3020,6 +3053,8 @@
   (local $1 i32)
   (local $2 i32)
   (local $e|3 i32)
+  i32.const 0
+  local.set $1
   block $finally_dispatch|0
    try $try_finally|0
     try $try|1
@@ -3059,6 +3094,8 @@
   (local $e i32)
   (local $1 i32)
   (local $e|2 i32)
+  i32.const 0
+  local.set $1
   try $try_finally|0
    try $try|1
     i32.const 0
@@ -3078,15 +3115,11 @@
   end
   i32.const 1
   global.set $exceptions/tryCatchFinallyRan
-  local.get $1
-  i32.const 1
-  i32.eq
-  if
-   return
-  end
  )
  (func $exceptions/innerThrow
   (local $0 i32)
+  i32.const 0
+  local.set $0
   try $try_finally|0
    i32.const 0
    i32.const 2512
@@ -3120,6 +3153,8 @@
  (func $exceptions/testFinallyNormalCompletion (result i32)
   (local $0 i32)
   (local $1 i32)
+  i32.const 0
+  local.set $0
   try $try_finally|0
   catch_all
    i32.const 1
@@ -3128,13 +3163,6 @@
   end
   i32.const 1
   global.set $exceptions/finallyNormalRan
-  local.get $0
-  i32.const 1
-  i32.eq
-  if
-   local.get $1
-   return
-  end
   global.get $exceptions/finallyNormalRan
   if (result i32)
    i32.const 1
@@ -3364,6 +3392,8 @@
   (local $1 i32)
   (local $2 i32)
   (local $e|3 i32)
+  i32.const 0
+  local.set $1
   block $finally_dispatch|0
    try $try_finally|0
     try $try|1
@@ -3401,6 +3431,8 @@
   (local $2 i32)
   (local $3 i32)
   (local $e|4 i32)
+  i32.const 0
+  local.set $2
   block $finally_dispatch|0
    try $try_finally|0
     try $try|1
@@ -3473,6 +3505,8 @@
  (func $exceptions/testReturnInFinally (result i32)
   (local $0 i32)
   (local $1 i32)
+  i32.const 0
+  local.set $0
   block $finally_dispatch|0
    try $try_finally|0
     i32.const 1
@@ -3494,6 +3528,8 @@
   (local $1 i32)
   (local $2 i32)
   (local $e|3 i32)
+  i32.const 0
+  local.set $1
   block $finally_dispatch|0
    try $try_finally|0
     try $try|1
@@ -3523,6 +3559,8 @@
  (func $exceptions/testReturnInFinallySuppressesException (result i32)
   (local $0 i32)
   (local $1 i32)
+  i32.const 0
+  local.set $0
   try $try_finally|0
    i32.const 0
    i32.const 3600
@@ -3546,6 +3584,673 @@
  (func $exceptions/CustomError#get:code (param $this i32) (result i32)
   local.get $this
   i32.load offset=12
+ )
+ (func $start:exceptions~anonymous|0 (result i32)
+  (local $i i32)
+  (local $1 i32)
+  (local $2 i32)
+  i32.const 0
+  local.set $i
+  block $while-break|0
+   loop $while-continue|0
+    i32.const 1
+    if
+     i32.const 0
+     local.set $1
+     block $finally_dispatch|1
+      try $try_finally|1
+       local.get $i
+       i32.const 2
+       i32.eq
+       if
+        i32.const 2
+        local.set $1
+        br $finally_dispatch|1
+       end
+       i32.const 3968
+       call $exceptions/log
+       drop
+      catch_all
+       i32.const 4000
+       call $exceptions/log
+       drop
+       rethrow $try_finally|1
+      end
+     end
+     i32.const 4000
+     call $exceptions/log
+     drop
+     local.get $1
+     i32.const 2
+     i32.eq
+     if
+      br $while-break|0
+     end
+     local.get $i
+     i32.const 1
+     i32.add
+     local.set $i
+     br $while-continue|0
+    end
+   end
+  end
+  i32.const 4032
+  call $exceptions/log
+  drop
+  local.get $i
+  return
+ )
+ (func $~lib/number/I32#toString (param $this i32) (param $radix i32) (result i32)
+  local.get $this
+  local.get $radix
+  call $~lib/util/number/itoa32
+  return
+ )
+ (func $start:exceptions~anonymous|1 (result i32)
+  (local $sum i32)
+  (local $i i32)
+  (local $2 i32)
+  (local $3 i32)
+  i32.const 0
+  local.set $sum
+  i32.const 0
+  local.set $i
+  loop $for-loop|0
+   local.get $i
+   i32.const 4
+   i32.lt_s
+   if
+    block $for-continue|0
+     i32.const 0
+     local.set $2
+     block $finally_dispatch|1
+      try $try_finally|1
+       local.get $i
+       i32.const 1
+       i32.and
+       if
+        i32.const 4
+        local.set $2
+        br $finally_dispatch|1
+       end
+       local.get $sum
+       local.get $i
+       i32.add
+       local.set $sum
+      catch_all
+       i32.const 4000
+       call $exceptions/log
+       drop
+       rethrow $try_finally|1
+      end
+     end
+     i32.const 4000
+     call $exceptions/log
+     drop
+     local.get $2
+     i32.const 4
+     i32.eq
+     if
+      br $for-continue|0
+     end
+     i32.const 4176
+     call $exceptions/log
+     drop
+    end
+    local.get $i
+    i32.const 1
+    i32.add
+    local.set $i
+    br $for-loop|0
+   end
+  end
+  local.get $sum
+  return
+ )
+ (func $start:exceptions~anonymous|3 (result i32)
+  (local $n i32)
+  (local $i i32)
+  (local $2 i32)
+  (local $3 i32)
+  (local $4 i32)
+  (local $i|5 i32)
+  (local $6 i32)
+  i32.const 0
+  local.set $n
+  i32.const 0
+  local.set $3
+  try $try_finally|0
+   i32.const 0
+   local.set $i|5
+   block $for-break4
+    loop $for-loop|4
+     local.get $i|5
+     i32.const 5
+     i32.lt_s
+     if
+      block $for-continue|4
+       local.get $i|5
+       i32.const 1
+       i32.eq
+       if
+        br $for-continue|4
+       end
+       local.get $i|5
+       i32.const 3
+       i32.eq
+       if
+        br $for-break4
+       end
+       local.get $n
+       local.get $i|5
+       i32.add
+       local.set $n
+       i32.const 4384
+       call $exceptions/log
+       drop
+      end
+      local.get $i|5
+      i32.const 1
+      i32.add
+      local.set $i|5
+      br $for-loop|4
+     end
+    end
+   end
+   block $break|5
+    block $case1|5
+     block $case0|5
+      local.get $n
+      local.set $6
+      local.get $6
+      i32.const 2
+      i32.eq
+      br_if $case0|5
+      br $case1|5
+     end
+     i32.const 4416
+     call $exceptions/log
+     drop
+     br $break|5
+    end
+    i32.const 4448
+    call $exceptions/log
+    drop
+   end
+  catch_all
+   i32.const 4000
+   call $exceptions/log
+   drop
+   rethrow $try_finally|0
+  end
+  i32.const 4000
+  call $exceptions/log
+  drop
+  local.get $n
+  return
+ )
+ (func $start:exceptions~anonymous|4 (result i32)
+  (local $i i32)
+  (local $1 i32)
+  (local $2 i32)
+  (local $3 i32)
+  (local $4 i32)
+  (local $5 i32)
+  (local $6 i32)
+  i32.const 0
+  local.set $i
+  block $for-break0
+   loop $for-loop|0
+    local.get $i
+    i32.const 3
+    i32.lt_s
+    if
+     block $for-continue|0
+      i32.const 0
+      local.set $3
+      block $finally_dispatch|1
+       try $try_finally|1
+        i32.const 0
+        local.set $5
+        block $finally_dispatch|5
+         try $try_finally|5
+          local.get $i
+          i32.const 0
+          i32.eq
+          if
+           i32.const 4
+           local.set $5
+           br $finally_dispatch|5
+          end
+          local.get $i
+          i32.const 1
+          i32.eq
+          if
+           i32.const 2
+           local.set $5
+           br $finally_dispatch|5
+          end
+         catch_all
+          i32.const 4544
+          call $exceptions/log
+          drop
+          rethrow $try_finally|5
+         end
+        end
+        i32.const 4544
+        call $exceptions/log
+        drop
+        local.get $5
+        i32.const 2
+        i32.eq
+        if
+         i32.const 2
+         local.set $3
+         br $finally_dispatch|1
+        end
+        local.get $5
+        i32.const 4
+        i32.eq
+        if
+         i32.const 4
+         local.set $3
+         br $finally_dispatch|1
+        end
+       catch_all
+        i32.const 4576
+        call $exceptions/log
+        drop
+        rethrow $try_finally|1
+       end
+      end
+      i32.const 4576
+      call $exceptions/log
+      drop
+      local.get $3
+      i32.const 2
+      i32.eq
+      if
+       br $for-break0
+      end
+      local.get $3
+      i32.const 4
+      i32.eq
+      if
+       br $for-continue|0
+      end
+     end
+     local.get $i
+     i32.const 1
+     i32.add
+     local.set $i
+     br $for-loop|0
+    end
+   end
+  end
+  i32.const 1
+  return
+ )
+ (func $start:exceptions~anonymous|5 (result i32)
+  (local $0 i32)
+  (local $1 i32)
+  (local $2 i32)
+  (local $3 i32)
+  (local $4 i32)
+  (local $5 i32)
+  i32.const 0
+  local.set $2
+  block $finally_dispatch|0
+   try $try_finally|0
+    i32.const 0
+    local.set $4
+    block $finally_dispatch|4
+     try $try_finally|4
+      i32.const 4672
+      call $exceptions/log
+      local.set $5
+      i32.const 1
+      local.set $4
+      br $finally_dispatch|4
+     catch_all
+      i32.const 4544
+      call $exceptions/log
+      drop
+      rethrow $try_finally|4
+     end
+     unreachable
+    end
+    i32.const 4544
+    call $exceptions/log
+    drop
+    local.get $4
+    i32.const 1
+    i32.eq
+    if
+     local.get $5
+     local.set $3
+     i32.const 1
+     local.set $2
+     br $finally_dispatch|0
+    end
+    unreachable
+   catch_all
+    i32.const 4576
+    call $exceptions/log
+    drop
+    rethrow $try_finally|0
+   end
+   unreachable
+  end
+  i32.const 4576
+  call $exceptions/log
+  drop
+  local.get $2
+  i32.const 1
+  i32.eq
+  if
+   local.get $3
+   return
+  end
+  i32.const 0
+  return
+ )
+ (func $start:exceptions~anonymous|6 (result i32)
+  (local $0 i32)
+  (local $1 i32)
+  (local $2 i32)
+  (local $3 i32)
+  (local $4 i32)
+  (local $5 i32)
+  i32.const 0
+  local.set $2
+  try $try_finally|0
+   block $while-break|5
+    loop $while-continue|5
+     i32.const 1
+     if
+      i32.const 0
+      local.set $4
+      block $finally_dispatch|6
+       try $try_finally|6
+        i32.const 2
+        local.set $4
+        br $finally_dispatch|6
+       catch_all
+        i32.const 4544
+        call $exceptions/log
+        drop
+        rethrow $try_finally|6
+       end
+       unreachable
+      end
+      i32.const 4544
+      call $exceptions/log
+      drop
+      local.get $4
+      i32.const 2
+      i32.eq
+      if
+       br $while-break|5
+      end
+      br $while-continue|5
+     end
+    end
+   end
+   i32.const 4176
+   call $exceptions/log
+   drop
+  catch_all
+   i32.const 4576
+   call $exceptions/log
+   drop
+   rethrow $try_finally|0
+  end
+  i32.const 4576
+  call $exceptions/log
+  drop
+  i32.const 1
+  return
+ )
+ (func $start:exceptions~anonymous|7 (result i32)
+  (local $n i32)
+  (local $i i32)
+  (local $2 i32)
+  (local $3 i32)
+  (local $4 i32)
+  (local $5 i32)
+  (local $6 i32)
+  i32.const 0
+  local.set $n
+  i32.const 0
+  local.set $i
+  loop $for-loop|0
+   local.get $i
+   i32.const 3
+   i32.lt_s
+   if
+    block $for-continue|0
+     block $break|1
+      block $case2|1
+       block $case1|1
+        block $case0|1
+         local.get $i
+         local.set $2
+         local.get $2
+         i32.const 0
+         i32.eq
+         br_if $case0|1
+         local.get $2
+         i32.const 1
+         i32.eq
+         br_if $case1|1
+         br $case2|1
+        end
+        i32.const 0
+        local.set $3
+        block $finally_dispatch|2
+         try $try_finally|2
+          i32.const 2
+          local.set $3
+          br $finally_dispatch|2
+         catch_all
+          i32.const 4832
+          call $exceptions/log
+          drop
+          rethrow $try_finally|2
+         end
+         unreachable
+        end
+        i32.const 4832
+        call $exceptions/log
+        drop
+        local.get $3
+        i32.const 2
+        i32.eq
+        if
+         br $break|1
+        end
+       end
+       i32.const 0
+       local.set $5
+       block $finally_dispatch|4
+        try $try_finally|4
+         i32.const 4
+         local.set $5
+         br $finally_dispatch|4
+        catch_all
+         i32.const 4864
+         call $exceptions/log
+         drop
+         rethrow $try_finally|4
+        end
+        unreachable
+       end
+       i32.const 4864
+       call $exceptions/log
+       drop
+       local.get $5
+       i32.const 4
+       i32.eq
+       if
+        br $for-continue|0
+       end
+       unreachable
+      end
+      local.get $n
+      i32.const 10
+      i32.add
+      local.set $n
+     end
+     local.get $n
+     i32.const 1
+     i32.add
+     local.set $n
+    end
+    local.get $i
+    i32.const 1
+    i32.add
+    local.set $i
+    br $for-loop|0
+   end
+  end
+  local.get $n
+  return
+ )
+ (func $start:exceptions~anonymous|8 (result i32)
+  (local $0 i32)
+  (local $1 i32)
+  block $while-break|0
+   loop $while-continue|0
+    i32.const 1
+    if
+     i32.const 0
+     local.set $0
+     block $finally_dispatch|1
+      try $try_finally|1
+       i32.const 1
+       local.set $1
+       i32.const 1
+       local.set $0
+       br $finally_dispatch|1
+      catch_all
+       i32.const 4000
+       call $exceptions/log
+       drop
+       br $while-break|0
+      end
+      unreachable
+     end
+     i32.const 4000
+     call $exceptions/log
+     drop
+     br $while-break|0
+    end
+   end
+  end
+  i32.const 4176
+  call $exceptions/log
+  drop
+  i32.const 2
+  return
+ )
+ (func $exceptions/voidReturn
+  (local $0 i32)
+  i32.const 0
+  local.set $0
+  block $finally_dispatch|0
+   try $try_finally|0
+    i32.const 5024
+    call $exceptions/logVoid
+    i32.const 1
+    local.set $0
+    br $finally_dispatch|0
+   catch_all
+    i32.const 4000
+    call $exceptions/log
+    drop
+    rethrow $try_finally|0
+   end
+   unreachable
+  end
+  i32.const 4000
+  call $exceptions/log
+  drop
+  local.get $0
+  i32.const 1
+  i32.eq
+  if
+   return
+  end
+  unreachable
+ )
+ (func $exceptions/callInlined (result i32)
+  (local $sum i32)
+  (local $i i32)
+  (local $value i32)
+  (local $3 i32)
+  (local $4 i32)
+  i32.const 0
+  local.set $sum
+  i32.const 1
+  local.set $i
+  loop $for-loop|0
+   local.get $i
+   i32.const 5
+   i32.lt_s
+   if
+    local.get $sum
+    i32.const 10
+    i32.mul
+    block $exceptions/inlined|inlined.0 (result i32)
+     local.get $i
+     local.set $value
+     i32.const 0
+     local.set $3
+     block $finally_dispatch|1
+      try $try_finally|1
+       local.get $value
+       i32.const 1
+       i32.and
+       if
+        local.get $value
+        local.set $4
+        i32.const 1
+        local.set $3
+        br $finally_dispatch|1
+       end
+      catch_all
+       i32.const 4000
+       call $exceptions/log
+       drop
+       rethrow $try_finally|1
+      end
+     end
+     i32.const 4000
+     call $exceptions/log
+     drop
+     local.get $3
+     i32.const 1
+     i32.eq
+     if
+      local.get $4
+      br $exceptions/inlined|inlined.0
+     end
+     i32.const 0
+     local.get $value
+     i32.sub
+     br $exceptions/inlined|inlined.0
+    end
+    i32.add
+    local.set $sum
+    local.get $i
+    i32.const 1
+    i32.add
+    local.set $i
+    br $for-loop|0
+   end
+  end
+  local.get $sum
+  return
  )
  (func $~instanceof|exceptions/CustomError (param $0 i32) (result i32)
   (local $1 i32)
@@ -4154,6 +4859,8 @@
   i32.store
   i32.const 0
   local.set $result
+  i32.const 0
+  local.set $2
   try $try_finally|0
    local.get $r
    local.set $4
@@ -4181,19 +4888,6 @@
   i32.store offset=4
   local.get $4
   call $exceptions/Resource#dispose
-  local.get $2
-  i32.const 1
-  i32.eq
-  if
-   local.get $3
-   local.set $4
-   global.get $~lib/memory/__stack_pointer
-   i32.const 8
-   i32.add
-   global.set $~lib/memory/__stack_pointer
-   local.get $4
-   return
-  end
   local.get $result
   local.set $4
   global.get $~lib/memory/__stack_pointer
@@ -4225,6 +4919,8 @@
   local.tee $r
   i32.store
   try $try|0
+   i32.const 0
+   local.set $1
    try $try_finally|1
     local.get $r
     local.set $4
@@ -4250,19 +4946,6 @@
    i32.store offset=4
    local.get $4
    call $exceptions/Resource#dispose
-   local.get $1
-   i32.const 1
-   i32.eq
-   if
-    local.get $2
-    local.set $4
-    global.get $~lib/memory/__stack_pointer
-    i32.const 8
-    i32.add
-    global.set $~lib/memory/__stack_pointer
-    local.get $4
-    return
-   end
   catch $error
    
    local.set $e
@@ -4397,6 +5080,8 @@
   global.get $~lib/memory/__stack_pointer
   i32.const 0
   i32.store
+  i32.const 0
+  local.set $4
   block $finally_dispatch|0
    try $try_finally|0
     try $try|1
@@ -5123,6 +5808,8 @@
   global.get $~lib/memory/__stack_pointer
   i32.const 0
   i32.store offset=8
+  i32.const 0
+  local.set $1
   try $try_finally|0
    try $try|1
     i32.const 0
@@ -5284,6 +5971,8 @@
   global.get $~lib/memory/__stack_pointer
   i32.const 0
   i32.store
+  i32.const 0
+  local.set $1
   try $try_finally|0
    local.get $this
    local.set $2
@@ -5303,16 +5992,6 @@
    call $exceptions/StateMachine#set:errorState
   catch_all
    rethrow $try_finally|0
-  end
-  local.get $1
-  i32.const 1
-  i32.eq
-  if
-   global.get $~lib/memory/__stack_pointer
-   i32.const 4
-   i32.add
-   global.set $~lib/memory/__stack_pointer
-   return
   end
   global.get $~lib/memory/__stack_pointer
   i32.const 4
@@ -5359,6 +6038,8 @@
   i32.store
   i32.const 192
   global.set $exceptions/deepNestingOrder
+  i32.const 0
+  local.set $13
   try $try_finally|0
    try $try|7
     global.get $exceptions/deepNestingOrder
@@ -5370,6 +6051,8 @@
     i32.const 3040
     call $~lib/string/String.__concat
     global.set $exceptions/deepNestingOrder
+    i32.const 0
+    local.set $20
     try $try_finally|8
      try $try|11
       global.get $exceptions/deepNestingOrder
@@ -5381,6 +6064,8 @@
       i32.const 3072
       call $~lib/string/String.__concat
       global.set $exceptions/deepNestingOrder
+      i32.const 0
+      local.set $23
       try $try_finally|12
        try $try|13
         global.get $exceptions/deepNestingOrder
@@ -5461,19 +6146,6 @@
     i32.const 3312
     call $~lib/string/String.__concat
     global.set $exceptions/deepNestingOrder
-    local.get $20
-    i32.const 1
-    i32.eq
-    if
-     local.get $21
-     local.set $28
-     global.get $~lib/memory/__stack_pointer
-     i32.const 4
-     i32.add
-     global.set $~lib/memory/__stack_pointer
-     local.get $28
-     return
-    end
    catch $error
     
     local.set $e|27
@@ -5508,19 +6180,6 @@
   i32.const 3376
   call $~lib/string/String.__concat
   global.set $exceptions/deepNestingOrder
-  local.get $13
-  i32.const 1
-  i32.eq
-  if
-   local.get $14
-   local.set $28
-   global.get $~lib/memory/__stack_pointer
-   i32.const 4
-   i32.add
-   global.set $~lib/memory/__stack_pointer
-   local.get $28
-   return
-  end
   i32.const 1
   local.set $28
   global.get $~lib/memory/__stack_pointer
@@ -6107,8 +6766,104 @@
   end
   unreachable
  )
- (func $start:exceptions
-  (local $0 i32)
+ (func $exceptions/log (param $text i32) (result i32)
+  (local $1 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 8
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i64.const 0
+  i64.store
+  global.get $exceptions/trace
+  local.set $1
+  global.get $~lib/memory/__stack_pointer
+  local.get $1
+  i32.store
+  local.get $1
+  local.get $text
+  local.set $1
+  global.get $~lib/memory/__stack_pointer
+  local.get $1
+  i32.store offset=4
+  local.get $1
+  call $~lib/string/String.__concat
+  global.set $exceptions/trace
+  global.get $exceptions/trace
+  local.set $1
+  global.get $~lib/memory/__stack_pointer
+  local.get $1
+  i32.store
+  local.get $1
+  call $~lib/string/String#get:length
+  local.set $1
+  global.get $~lib/memory/__stack_pointer
+  i32.const 8
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+  local.get $1
+  return
+ )
+ (func $exceptions/traceOf (param $run i32) (result i32)
+  (local $result i32)
+  (local $2 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 12
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i64.const 0
+  i64.store
+  global.get $~lib/memory/__stack_pointer
+  i32.const 0
+  i32.store offset=8
+  i32.const 192
+  global.set $exceptions/trace
+  i32.const 0
+  global.set $~argumentsLength
+  local.get $run
+  i32.load
+  call_indirect (type $2)
+  local.set $result
+  global.get $exceptions/trace
+  local.set $2
+  global.get $~lib/memory/__stack_pointer
+  local.get $2
+  i32.store offset=8
+  local.get $2
+  i32.const 4096
+  call $~lib/string/String.__concat
+  local.set $2
+  global.get $~lib/memory/__stack_pointer
+  local.get $2
+  i32.store
+  local.get $2
+  local.get $result
+  i32.const 10
+  call $~lib/number/I32#toString
+  local.set $2
+  global.get $~lib/memory/__stack_pointer
+  local.get $2
+  i32.store offset=4
+  local.get $2
+  call $~lib/string/String.__concat
+  local.set $2
+  global.get $~lib/memory/__stack_pointer
+  i32.const 12
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+  local.get $2
+  return
+ )
+ (func $start:exceptions~anonymous|2 (result i32)
+  (local $i i32)
+  (local $e i32)
+  (local $2 i32)
+  (local $3 i32)
+  (local $e|4 i32)
+  (local $5 i32)
   global.get $~lib/memory/__stack_pointer
   i32.const 4
   i32.sub
@@ -6117,6 +6872,169 @@
   global.get $~lib/memory/__stack_pointer
   i32.const 0
   i32.store
+  i32.const 0
+  local.set $i
+  block $while-break|0
+   loop $while-continue|0
+    i32.const 1
+    if
+     i32.const 0
+     local.set $2
+     block $finally_dispatch|1
+      try $try_finally|1
+       try $try|2
+        local.get $i
+        i32.const 3
+        i32.eq
+        if
+         i32.const 7
+         local.set $3
+         i32.const 1
+         local.set $2
+         br $finally_dispatch|1
+        end
+        local.get $i
+        i32.const 1
+        i32.and
+        if
+         i32.const 0
+         i32.const 4288
+         call $~lib/error/Error#constructor
+         throw $error
+        end
+        local.get $i
+        i32.const 1
+        i32.add
+        local.set $i
+        i32.const 4
+        local.set $2
+        br $finally_dispatch|1
+       catch $error
+        
+        local.set $e|4
+        local.get $i
+        i32.const 5
+        i32.eq
+        if
+         i32.const 8
+         local.set $3
+         i32.const 1
+         local.set $2
+         br $finally_dispatch|1
+        end
+        local.get $i
+        i32.const 1
+        i32.add
+        local.set $i
+        local.get $i
+        i32.const 2
+        i32.eq
+        if
+         i32.const 4
+         local.set $2
+         br $finally_dispatch|1
+        end
+        i32.const 2
+        local.set $2
+        br $finally_dispatch|1
+       end
+       unreachable
+      catch_all
+       local.get $i
+       i32.const 10
+       call $~lib/number/I32#toString
+       local.set $5
+       global.get $~lib/memory/__stack_pointer
+       local.get $5
+       i32.store
+       local.get $5
+       call $exceptions/log
+       drop
+       rethrow $try_finally|1
+      end
+      unreachable
+     end
+     local.get $i
+     i32.const 10
+     call $~lib/number/I32#toString
+     local.set $5
+     global.get $~lib/memory/__stack_pointer
+     local.get $5
+     i32.store
+     local.get $5
+     call $exceptions/log
+     drop
+     local.get $2
+     i32.const 1
+     i32.eq
+     if
+      local.get $3
+      local.set $5
+      global.get $~lib/memory/__stack_pointer
+      i32.const 4
+      i32.add
+      global.set $~lib/memory/__stack_pointer
+      local.get $5
+      return
+     end
+     local.get $2
+     i32.const 2
+     i32.eq
+     if
+      br $while-break|0
+     end
+     local.get $2
+     i32.const 4
+     i32.eq
+     if
+      br $while-continue|0
+     end
+     br $while-continue|0
+    end
+   end
+  end
+  i32.const 9
+  local.set $5
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+  local.get $5
+  return
+ )
+ (func $exceptions/logVoid (param $text i32)
+  (local $1 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i32.const 0
+  i32.store
+  local.get $text
+  local.set $1
+  global.get $~lib/memory/__stack_pointer
+  local.get $1
+  i32.store
+  local.get $1
+  call $exceptions/log
+  drop
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+ )
+ (func $start:exceptions
+  (local $0 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 8
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i64.const 0
+  i64.store
   memory.size
   i32.const 16
   i32.shl
@@ -6927,8 +7845,278 @@
    call $~lib/builtins/abort
    unreachable
   end
+  i32.const 4064
+  local.set $0
   global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4128
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 592
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4208
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4240
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 607
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4320
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4352
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 623
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4480
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4512
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 644
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4608
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4640
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 664
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4704
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4736
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 679
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4768
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4800
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 693
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4896
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4928
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 710
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 4960
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store offset=4
+  local.get $0
+  call $exceptions/traceOf
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 4992
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 728
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 192
+  global.set $exceptions/trace
+  call $exceptions/voidReturn
+  global.get $exceptions/trace
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 5056
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 755
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 192
+  global.set $exceptions/trace
+  call $exceptions/callInlined
+  i32.const 1
+  i32.const 1000
+  i32.mul
+  i32.const 2
+  i32.const 100
+  i32.mul
+  i32.sub
+  i32.const 3
+  i32.const 10
+  i32.mul
+  i32.add
   i32.const 4
+  i32.sub
+  i32.eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 774
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  global.get $exceptions/trace
+  local.set $0
+  global.get $~lib/memory/__stack_pointer
+  local.get $0
+  i32.store
+  local.get $0
+  i32.const 5088
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 2336
+   i32.const 775
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  global.get $~lib/memory/__stack_pointer
+  i32.const 8
   i32.add
   global.set $~lib/memory/__stack_pointer
  )
@@ -7105,6 +8293,186 @@
   global.set $~lib/memory/__stack_pointer
   local.get $1
  )
+ (func $~lib/util/number/itoa32 (param $value i32) (param $radix i32) (result i32)
+  (local $sign i32)
+  (local $out i32)
+  (local $decimals i32)
+  (local $buffer i32)
+  (local $num i32)
+  (local $offset i32)
+  (local $decimals|8 i32)
+  (local $buffer|9 i32)
+  (local $num|10 i32)
+  (local $offset|11 i32)
+  (local $val32 i32)
+  (local $decimals|13 i32)
+  (local $14 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i32.const 0
+  i32.store
+  local.get $radix
+  i32.const 2
+  i32.lt_s
+  if (result i32)
+   i32.const 1
+  else
+   local.get $radix
+   i32.const 36
+   i32.gt_s
+  end
+  if
+   i32.const 0
+   i32.const 464
+   call $~lib/error/RangeError#constructor
+   throw $error
+  end
+  local.get $value
+  i32.eqz
+  if
+   i32.const 592
+   local.set $14
+   global.get $~lib/memory/__stack_pointer
+   i32.const 4
+   i32.add
+   global.set $~lib/memory/__stack_pointer
+   local.get $14
+   return
+  end
+  local.get $value
+  i32.const 31
+  i32.shr_u
+  i32.const 1
+  i32.shl
+  local.set $sign
+  local.get $sign
+  if
+   i32.const 0
+   local.get $value
+   i32.sub
+   local.set $value
+  end
+  local.get $radix
+  i32.const 10
+  i32.eq
+  if
+   local.get $value
+   call $~lib/util/number/decimalCount32
+   local.set $decimals
+   global.get $~lib/memory/__stack_pointer
+   local.get $decimals
+   i32.const 1
+   i32.shl
+   local.get $sign
+   i32.add
+   i32.const 2
+   call $~lib/rt/itcms/__new
+   local.tee $out
+   i32.store
+   local.get $out
+   local.get $sign
+   i32.add
+   local.set $buffer
+   local.get $value
+   local.set $num
+   local.get $decimals
+   local.set $offset
+   i32.const 0
+   i32.const 1
+   i32.ge_s
+   drop
+   local.get $buffer
+   local.get $num
+   local.get $offset
+   call $~lib/util/number/utoa32_dec_lut
+  else
+   local.get $radix
+   i32.const 16
+   i32.eq
+   if
+    i32.const 31
+    local.get $value
+    i32.clz
+    i32.sub
+    i32.const 2
+    i32.shr_s
+    i32.const 1
+    i32.add
+    local.set $decimals|8
+    global.get $~lib/memory/__stack_pointer
+    local.get $decimals|8
+    i32.const 1
+    i32.shl
+    local.get $sign
+    i32.add
+    i32.const 2
+    call $~lib/rt/itcms/__new
+    local.tee $out
+    i32.store
+    local.get $out
+    local.get $sign
+    i32.add
+    local.set $buffer|9
+    local.get $value
+    local.set $num|10
+    local.get $decimals|8
+    local.set $offset|11
+    i32.const 0
+    i32.const 1
+    i32.ge_s
+    drop
+    local.get $buffer|9
+    local.get $num|10
+    i64.extend_i32_u
+    local.get $offset|11
+    call $~lib/util/number/utoa_hex_lut
+   else
+    local.get $value
+    local.set $val32
+    local.get $val32
+    i64.extend_i32_u
+    local.get $radix
+    call $~lib/util/number/ulog_base
+    local.set $decimals|13
+    global.get $~lib/memory/__stack_pointer
+    local.get $decimals|13
+    i32.const 1
+    i32.shl
+    local.get $sign
+    i32.add
+    i32.const 2
+    call $~lib/rt/itcms/__new
+    local.tee $out
+    i32.store
+    local.get $out
+    local.get $sign
+    i32.add
+    local.get $val32
+    i64.extend_i32_u
+    local.get $decimals|13
+    local.get $radix
+    call $~lib/util/number/utoa64_any_core
+   end
+  end
+  local.get $sign
+  if
+   local.get $out
+   i32.const 45
+   i32.store16
+  end
+  local.get $out
+  local.set $14
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+  local.get $14
+  return
+ )
  (func $~lib/rt/__visit_globals (param $0 i32)
   (local $1 i32)
   global.get $exceptions/calc
@@ -7136,6 +8504,13 @@
    call $~lib/rt/itcms/__visit
   end
   global.get $exceptions/counter
+  local.tee $1
+  if
+   local.get $1
+   local.get $0
+   call $~lib/rt/itcms/__visit
+  end
+  global.get $exceptions/trace
   local.tee $1
   if
    local.get $1
@@ -7220,72 +8595,90 @@
   local.get $1
   call $~lib/array/Array<i32>#__visit
  )
+ (func $~lib/function/Function<%28%29=>i32>#get:_env (param $this i32) (result i32)
+  local.get $this
+  i32.load offset=4
+ )
+ (func $~lib/function/Function<%28%29=>i32>~visit (param $0 i32) (param $1 i32)
+  local.get $0
+  local.get $1
+  call $~lib/object/Object~visit
+  local.get $0
+  local.get $1
+  call $~lib/function/Function<%28%29=>i32>#__visit
+ )
  (func $~lib/rt/__visit_members (param $0 i32) (param $1 i32)
   block $invalid
-   block $exceptions/Counter
-    block $exceptions/StateMachine
-     block $~lib/array/Array<i32>
-      block $exceptions/Inner
-       block $exceptions/Outer
-        block $exceptions/Calculator
-         block $exceptions/Resource
-          block $exceptions/CustomError
-           block $~lib/error/RangeError
-            block $~lib/error/Error
-             block $~lib/arraybuffer/ArrayBufferView
-              block $~lib/string/String
-               block $~lib/arraybuffer/ArrayBuffer
-                block $~lib/object/Object
-                 local.get $0
-                 i32.const 8
-                 i32.sub
-                 i32.load
-                 br_table $~lib/object/Object $~lib/arraybuffer/ArrayBuffer $~lib/string/String $~lib/arraybuffer/ArrayBufferView $~lib/error/Error $~lib/error/RangeError $exceptions/CustomError $exceptions/Resource $exceptions/Calculator $exceptions/Outer $exceptions/Inner $~lib/array/Array<i32> $exceptions/StateMachine $exceptions/Counter $invalid
+   block $~lib/function/Function<%28%29=>i32>
+    block $exceptions/Counter
+     block $exceptions/StateMachine
+      block $~lib/array/Array<i32>
+       block $exceptions/Inner
+        block $exceptions/Outer
+         block $exceptions/Calculator
+          block $exceptions/Resource
+           block $exceptions/CustomError
+            block $~lib/error/RangeError
+             block $~lib/error/Error
+              block $~lib/arraybuffer/ArrayBufferView
+               block $~lib/string/String
+                block $~lib/arraybuffer/ArrayBuffer
+                 block $~lib/object/Object
+                  local.get $0
+                  i32.const 8
+                  i32.sub
+                  i32.load
+                  br_table $~lib/object/Object $~lib/arraybuffer/ArrayBuffer $~lib/string/String $~lib/arraybuffer/ArrayBufferView $~lib/error/Error $~lib/error/RangeError $exceptions/CustomError $exceptions/Resource $exceptions/Calculator $exceptions/Outer $exceptions/Inner $~lib/array/Array<i32> $exceptions/StateMachine $exceptions/Counter $~lib/function/Function<%28%29=>i32> $invalid
+                 end
+                 return
                 end
                 return
                end
                return
               end
+              local.get $0
+              local.get $1
+              call $~lib/arraybuffer/ArrayBufferView~visit
               return
              end
              local.get $0
              local.get $1
-             call $~lib/arraybuffer/ArrayBufferView~visit
+             call $~lib/error/Error~visit
              return
             end
             local.get $0
             local.get $1
-            call $~lib/error/Error~visit
+            call $~lib/error/RangeError~visit
             return
            end
            local.get $0
            local.get $1
-           call $~lib/error/RangeError~visit
+           call $exceptions/CustomError~visit
            return
           end
-          local.get $0
-          local.get $1
-          call $exceptions/CustomError~visit
           return
          end
          return
         end
+        local.get $0
+        local.get $1
+        call $exceptions/Outer~visit
         return
        end
-       local.get $0
-       local.get $1
-       call $exceptions/Outer~visit
        return
       end
+      local.get $0
+      local.get $1
+      call $~lib/array/Array<i32>~visit
       return
      end
-     local.get $0
-     local.get $1
-     call $~lib/array/Array<i32>~visit
      return
     end
     return
    end
+   local.get $0
+   local.get $1
+   call $~lib/function/Function<%28%29=>i32>~visit
    return
   end
   unreachable
@@ -7313,6 +8706,34 @@
   i32.store
   local.get $2
   call $~lib/array/Array<i32>#get:buffer
+  local.get $cookie
+  call $~lib/rt/itcms/__visit
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+ )
+ (func $~lib/function/Function<%28%29=>i32>#__visit (param $this i32) (param $cookie i32)
+  (local $2 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i32.const 0
+  i32.store
+  i32.const 2
+  global.get $~lib/shared/runtime/Runtime.Memory
+  i32.ne
+  drop
+  local.get $this
+  local.set $2
+  global.get $~lib/memory/__stack_pointer
+  local.get $2
+  i32.store
+  local.get $2
+  call $~lib/function/Function<%28%29=>i32>#get:_env
   local.get $cookie
   call $~lib/rt/itcms/__visit
   global.get $~lib/memory/__stack_pointer

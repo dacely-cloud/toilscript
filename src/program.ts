@@ -79,6 +79,7 @@ import {
   SourceKind,
   DecoratorNode,
   DecoratorKind,
+  PropertyAccessExpression,
   findDecorator,
   TypeParameterNode,
   TypeNode,
@@ -157,6 +158,9 @@ import {
 // Memory manager constants
 const AL_SIZE = 16;
 const AL_MASK = AL_SIZE - 1;
+
+/** Where the guard of a stream belongs. A connection has no request a 401 or 429 could answer. */
+const STREAM_GUARD_HINT = "a stream is not a request, so check the session in its @connect hook and return StreamOutbound.reject(code)";
 
 /** Represents a yet unresolved `import`. */
 class QueuedImport {
@@ -1388,6 +1392,10 @@ export class Program extends DiagnosticEmitter {
       }
     }
 
+    for (let i = 0, k = queuedExtends.length; i < k; ++i) {
+      this.checkInheritedGuards(queuedExtends[i]);
+    }
+
     // check override
     for (let i = 0, k = queuedExtends.length; i < k; i++) {
       let prototype = queuedExtends[i];
@@ -2043,11 +2051,100 @@ export class Program extends DiagnosticEmitter {
             );
           } else {
             flags |= flag;
+            if (flag == DecoratorFlags.Auth) {
+              let args = decorator.args;
+              if (args && args.length) {
+                this.error(
+                  DiagnosticCode.User_defined_0, decorator.range,
+                  "@auth takes no argument, it only requires a session: check roles or permissions in the handler with AuthService.getUser()"
+                );
+              }
+            }
           }
+        } else if (kind == DecoratorKind.Custom) {
+          this.checkCustomDecorator(decorator);
         }
       }
     }
     return flags;
+  }
+
+  /**
+   * Rejects a custom decorator whose name reads like `@auth` or `@ratelimit`. Custom decorators are
+   * otherwise ignored, because transforms use them, but a misspelled guard must not leave a route open.
+   */
+  private checkCustomDecorator(decorator: DecoratorNode): void {
+    let nameNode = decorator.name;
+    let name: string;
+    if (nameNode.kind == NodeKind.Identifier) name = (<IdentifierExpression>nameNode).text;
+    else if (nameNode.kind == NodeKind.PropertyAccess) name = (<PropertyAccessExpression>nameNode).property.text;
+    else return;
+    let guard = guardResembledBy(name);
+    if (!guard) return;
+    let text = nameNode.range.toString();
+    this.error(
+      DiagnosticCode.User_defined_0, decorator.range,
+      "unknown decorator @" + text + ", did you mean @" + guard + "? It would not guard anything. " +
+      "A transform that implements @" + text + " itself has to remove the decorator"
+    );
+  }
+
+  /** Reports `@auth` and `@ratelimit` where no request passes through them. */
+  private checkGuardPlacement(
+    /** Element carrying the decorators. */
+    element: DeclaredElement,
+    /** Its declaration. */
+    declaration: DeclarationStatement,
+    /** Whether a guard on this element is woven into a route or an RPC method. */
+    guarded: bool,
+    /** Where the guard belongs instead. */
+    hint: string
+  ): void {
+    if (guarded) return;
+    if (element.hasDecorator(DecoratorFlags.Auth)) {
+      let decorator = findDecorator(DecoratorKind.Auth, declaration.decorators);
+      this.error(
+        DiagnosticCode.User_defined_0,
+        decorator ? decorator.range : declaration.name.range,
+        "@auth does not guard '" + element.name + "': " + hint
+      );
+    }
+    if (element.hasDecorator(DecoratorFlags.Ratelimit)) {
+      let decorator = findDecorator(DecoratorKind.Ratelimit, declaration.decorators);
+      this.error(
+        DiagnosticCode.User_defined_0,
+        decorator ? decorator.range : declaration.name.range,
+        "@ratelimit does not guard '" + element.name + "': " + hint
+      );
+    }
+  }
+
+  /**
+   * Requires a controller to repeat the class-level guards of the classes it extends. Routes are woven
+   * per class before base classes are known, so an inherited guard would not apply to its routes.
+   */
+  private checkInheritedGuards(prototype: ClassPrototype): void {
+    if (!prototype.hasDecorator(DecoratorFlags.Rest) && !prototype.hasDecorator(DecoratorFlags.Service)) return;
+    let base = prototype.basePrototype;
+    let missingAuth = !prototype.hasDecorator(DecoratorFlags.Auth);
+    let missingLimit = !prototype.hasDecorator(DecoratorFlags.Ratelimit);
+    while (base) {
+      if (missingAuth && base.hasDecorator(DecoratorFlags.Auth)) {
+        missingAuth = false;
+        this.error(
+          DiagnosticCode.User_defined_0, prototype.identifierNode.range,
+          "routes of '" + prototype.name + "' do not inherit the @auth of '" + base.name + "': repeat @auth on '" + prototype.name + "'"
+        );
+      }
+      if (missingLimit && base.hasDecorator(DecoratorFlags.Ratelimit)) {
+        missingLimit = false;
+        this.error(
+          DiagnosticCode.User_defined_0, prototype.identifierNode.range,
+          "routes of '" + prototype.name + "' do not inherit the @ratelimit of '" + base.name + "': repeat @ratelimit(...) on '" + prototype.name + "'"
+        );
+      }
+      base = base.basePrototype;
+    }
   }
 
   /** Checks whether a particular feature is enabled. */
@@ -2145,7 +2242,9 @@ export class Program extends DiagnosticEmitter {
       DecoratorFlags.Final |
       DecoratorFlags.Unmanaged |
       DecoratorFlags.Data |
-      DecoratorFlags.Database;
+      DecoratorFlags.Database |
+      DecoratorFlags.Auth |
+      DecoratorFlags.Ratelimit;
     if (targetMode != "cold") {
       classFlags |= DecoratorFlags.Service | DecoratorFlags.Rest | DecoratorFlags.Stream;
     }
@@ -2157,6 +2256,11 @@ export class Program extends DiagnosticEmitter {
       parent,
       declaration,
       this.checkDecorators(declaration.decorators, classFlags)
+    );
+    this.checkGuardPlacement(
+      element, declaration,
+      element.hasDecorator(DecoratorFlags.Rest) || element.hasDecorator(DecoratorFlags.Service),
+      element.hasDecorator(DecoratorFlags.Stream) ? STREAM_GUARD_HINT : "put it on a @rest or @service class"
     );
     if (!parent.add(name, element)) return null;
 
@@ -2293,6 +2397,8 @@ export class Program extends DiagnosticEmitter {
     // ToilDB function kinds also apply to methods, including @rest route
     // handlers. The parser's DB checker already walks MethodDeclaration bodies.
     acceptedFlags |= DecoratorFlags.DbFunction;
+    // Accepted on any method, so that checkGuardPlacement can say where the guard belongs.
+    acceptedFlags |= DecoratorFlags.Auth | DecoratorFlags.Ratelimit;
     if (!declaration.is(CommonFlags.Generic)) {
       acceptedFlags |= DecoratorFlags.OperatorBinary
                     |  DecoratorFlags.OperatorPrefix
@@ -2320,6 +2426,16 @@ export class Program extends DiagnosticEmitter {
       declaration,
       this.checkDecorators(declaration.decorators, acceptedFlags)
     );
+    if (parent.hasDecorator(DecoratorFlags.Rest)) {
+      this.checkGuardPlacement(element, declaration, element.hasDecorator(DecoratorFlags.Route), "add its route decorator, such as @get('/path')");
+    } else if (parent.hasDecorator(DecoratorFlags.Service)) {
+      this.checkGuardPlacement(element, declaration, element.hasDecorator(DecoratorFlags.Remote), "add @remote to expose the method");
+    } else {
+      this.checkGuardPlacement(
+        element, declaration, false,
+        parent.hasDecorator(DecoratorFlags.Stream) ? STREAM_GUARD_HINT : "only routes of a @rest class and @remote methods of a @service class have guards"
+      );
+    }
     if (element.hasDecorator(DecoratorFlags.Builtin) && !builtinFunctions.has(element.internalName)) {
       this.error(
         DiagnosticCode.Not_implemented_0,
@@ -2759,6 +2875,8 @@ export class Program extends DiagnosticEmitter {
     // ToilDB function kinds (`@query`/`@action`/`@job`/`@derive`/`@admin`) gate
     // which data operations are legal (enforced by the dbKindCheck pass).
     validDecorators |= DecoratorFlags.DbFunction;
+    // Accepted on any function, so that checkGuardPlacement can say where the guard belongs.
+    validDecorators |= DecoratorFlags.Auth | DecoratorFlags.Ratelimit;
     if (declaration.is(CommonFlags.Ambient)) {
       validDecorators |= DecoratorFlags.External | DecoratorFlags.ExternalJs;
     } else {
@@ -2786,6 +2904,10 @@ export class Program extends DiagnosticEmitter {
       parent,
       declaration,
       this.checkDecorators(declaration.decorators, validDecorators)
+    );
+    this.checkGuardPlacement(
+      element, declaration, element.hasDecorator(DecoratorFlags.Remote),
+      "only @remote functions, routes of a @rest class and @remote methods of a @service class have guards"
     );
     if (element.hasDecorator(DecoratorFlags.Builtin) && !builtinFunctions.has(element.internalName)) {
       this.error(
@@ -3151,7 +3273,11 @@ export enum DecoratorFlags {
   /** Is a `@scheduled(spec)` task method inside a `@daemon` class. */
   Scheduled  = 1 << 23,
   /** Is a `@connect`/`@message`/`@close`/`@disconnect` stream lifecycle hook. */
-  StreamHook = 1 << 24
+  StreamHook = 1 << 24,
+  /** Is guarded by a session check (`@auth`). */
+  Auth = 1 << 25,
+  /** Is guarded by a rate limit (`@ratelimit`). */
+  Ratelimit = 1 << 26
 }
 
 export namespace DecoratorFlags {
@@ -3199,6 +3325,8 @@ export namespace DecoratorFlags {
       case DecoratorKind.Message:
       case DecoratorKind.Close:
       case DecoratorKind.Disconnect: return DecoratorFlags.StreamHook;
+      case DecoratorKind.Auth: return DecoratorFlags.Auth;
+      case DecoratorKind.Ratelimit: return DecoratorFlags.Ratelimit;
       default: return DecoratorFlags.None;
     }
   }
@@ -5244,6 +5372,46 @@ export class Interface extends Class { // FIXME
       true
     );
   }
+}
+
+/**
+ * The guard decorator a custom decorator name reads like, or null. Compares without case and
+ * underscores: `Auth`, `requireAuth`, `authorize`, `rateLimit`, `throttle` and one-letter slips such
+ * as `atuh` or `ratelimt` match, `author` and `auto` do not.
+ */
+function guardResembledBy(name: string): string | null {
+  let plain = "";
+  for (let i = 0, k = name.length; i < k; ++i) {
+    if (name.charCodeAt(i) != CharCode._) plain += name.charAt(i);
+  }
+  plain = plain.toLowerCase();
+  if (plain == "auto" || plain == "author" || plain == "authors") return null;
+  if (plain.includes("auth") || isOneSlipFrom(plain, "auth")) return "auth";
+  if (
+    plain.includes("throttl") || (plain.includes("rate") && plain.includes("limit")) ||
+    isOneSlipFrom(plain, "ratelimit")
+  ) return "ratelimit";
+  return null;
+}
+
+/** Whether one missing, extra, wrong or swapped character turns `name` into `word`. */
+function isOneSlipFrom(name: string, word: string): bool {
+  let nameLength = name.length;
+  let wordLength = word.length;
+  let start = 0;
+  while (start < nameLength && start < wordLength && name.charCodeAt(start) == word.charCodeAt(start)) ++start;
+  let nameEnd = nameLength;
+  let wordEnd = wordLength;
+  while (nameEnd > start && wordEnd > start && name.charCodeAt(nameEnd - 1) == word.charCodeAt(wordEnd - 1)) {
+    --nameEnd;
+    --wordEnd;
+  }
+  let nameRest = nameEnd - start;
+  let wordRest = wordEnd - start;
+  if (nameRest <= 1 && wordRest <= 1) return true;
+  return nameRest == 2 && wordRest == 2 &&
+    name.charCodeAt(start) == word.charCodeAt(start + 1) &&
+    name.charCodeAt(start + 1) == word.charCodeAt(start);
 }
 
 /** Registers a concrete element with a program. */

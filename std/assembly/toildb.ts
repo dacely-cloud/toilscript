@@ -134,7 +134,7 @@ export enum DbError {
   Unknown = -1,
 }
 
-/// The typed failure of the last read that returned `null`/empty. See `Db`.
+/// The typed failure of the last `null` read or `false` write. See `Db`.
 // @ts-ignore: decorator
 @lazy
 var __toildbLastError: DbError = DbError.None;
@@ -176,6 +176,20 @@ function __toildbMiss(status: i32): void {
   __toildbLastError = __toildbErrorOf(status);
 }
 
+/// Abort when an operation failed whose result cannot say so. Continuing would let
+/// a lost write or an unanswered question pass for a success.
+function __toildbCheck(status: i32, op: string): void {
+  if (status < 0) abort("ToilDB " + op + " failed: status " + status.toString(), "toildb", 0, 0);
+}
+
+/// Whether a write answered `success`. Otherwise records why it did not, with an
+/// existing key as `None`: that is the plain "no" of a `create`, not a failure.
+function __toildbDone(status: i32, success: i32): bool {
+  if (status == success) return true;
+  __toildbLastError = status == -1003 ? DbError.None : __toildbErrorOf(status);
+  return false;
+}
+
 /// A point-in-time snapshot; reading it consumes host gas, not a DB operation.
 @global
 export class DbBudget {
@@ -188,7 +202,8 @@ export class DbBudget {
 }
 
 /// ToilDB diagnostics. Read `lastError()` immediately after a read returns `null`
-/// to tell an absent row from a failed one; the next read overwrites it.
+/// to tell an absent row from a failed one, or after one of the writes below returns
+/// `false` to tell a refusal from a failure; the next such call overwrites it.
 ///
 /// ```ts
 /// const u = App.users.get(id);
@@ -198,8 +213,13 @@ export class DbBudget {
 /// ```
 ///
 /// `Documents.get`, `Documents.getDelete`, `View.get`, `Unique.lookup`,
-/// `Events.get` and `Events.last`
-/// record into this. Every other ToilDB op either succeeds or traps. The `Analytics`
+/// `Events.get` and `Events.last` record into this when they return `null`, and
+/// `Documents.create`, `Documents.enqueue`, `Capacity.confirm` and `Capacity.cancel`
+/// when they return `false`: nothing was written then, and `None` means that the
+/// store said no (the key exists, the reservation is unknown).
+/// Every other ToilDB op either succeeds or traps, so that a failure is never taken
+/// for an answer: `exists` and `contains` cannot say "unknown", and `append`, `add`
+/// and `setTotal` return nothing to check. The `Analytics`
 /// reads also answer `null`, but on their own `-2 absent` / `-3 forbidden` statuses
 /// rather than a `TDLnnn`, so they leave `lastError()` untouched: do not consult it
 /// after one, or you will read a stale value from an earlier ToilDB read.
@@ -261,8 +281,8 @@ export class Db {
       load<u32>(out.dataStart, 20), load<u32>(out.dataStart, 24));
   }
 
-  /// The failure recorded by the most recent read that returned `null`. `None`
-  /// when that read simply found nothing.
+  /// The failure recorded by the most recent read that returned `null`, or write that
+  /// returned `false`. `None` when it simply found nothing, or was refused.
   static lastError(): DbError {
     return __toildbLastError;
   }
@@ -339,7 +359,7 @@ export class Documents<K, V> {
   scan(limit:i32,cursor:Uint8Array|null=null):DocumentPage<K,V> {
     const cb=cursor==null?new Uint8Array(0):cursor;
     const status=toildbHost.documentsScan(this.__handle,cb.dataStart,cursor==null?-1:cb.byteLength,limit);
-    if(status<0) abort("ToilDB documents.scan failed: status "+status.toString(),"toildb",0,0);
+    __toildbCheck(status, "documents.scan");
     const bytes=__toildbTake(status);
     const reader=new DataReader(bytes);
     const count=reader.readU32();
@@ -403,7 +423,7 @@ export class Documents<K, V> {
     const eb = expected == null ? new Uint8Array(0) : expected.encoded;
     const status = toildbHost.compareExchange(this.__handle, kb.dataStart, kb.byteLength,
       eb.dataStart, expected == null ? -1 : eb.byteLength, vb.dataStart, vb.byteLength);
-    if (status < 0) abort("ToilDB compareExchange failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "compareExchange");
     return status == 1;
   }
 
@@ -411,7 +431,7 @@ export class Documents<K, V> {
     const kb = key.encode();
     const eb = expected.encoded;
     const status = toildbHost.compareDelete(this.__handle, kb.dataStart, kb.byteLength, eb.dataStart, eb.byteLength);
-    if (status < 0) abort("ToilDB compareDelete failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "compareDelete");
     return status == 1;
   }
 
@@ -463,19 +483,22 @@ export class Documents<K, V> {
     return results;
   }
 
-  /// Whether the record exists.
+  /// Whether the record exists. Traps when the store cannot tell.
   exists(key: K): bool {
     const kb = key.encode();
-    return toildbHost.exists(this.__handle, kb.dataStart, kb.byteLength) == 1;
+    const status = toildbHost.exists(this.__handle, kb.dataStart, kb.byteLength);
+    __toildbCheck(status, "exists");
+    return status == 1;
   }
 
-  /// Create the record if absent. Returns false if it already existed.
+  /// Create the record if absent. Returns false if it was not created: it already
+  /// existed, or `Db.lastError()` names the failure.
   create(key: K, value: V): bool {
     const kb = key.encode();
     const vb = value.encode();
-    return toildbHost.create(
+    return __toildbDone(toildbHost.create(
       this.__handle, kb.dataStart, kb.byteLength, vb.dataStart, vb.byteLength, 0
-    ) == 0;
+    ), 0);
   }
 
   /// Create-or-overwrite in ONE op (spec 8.3): a blind last-writer-wins put that
@@ -527,7 +550,7 @@ export class Documents<K, V> {
       eb.dataStart, expected == null ? -1 : eb.byteLength,
       vb.dataStart, vb.byteLength
     );
-    if (status < 0) abort("ToilDB compareExchange failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "compareExchange");
     return status == 1;
   }
 
@@ -537,7 +560,9 @@ export class Documents<K, V> {
   enqueue(key: K, value: V): bool {
     const kb = key.encode();
     const vb = value.encode();
-    return toildbHost.enqueue(this.__handle, kb.dataStart, kb.byteLength, vb.dataStart, vb.byteLength, 0) == 0;
+    return __toildbDone(
+      toildbHost.enqueue(this.__handle, kb.dataStart, kb.byteLength, vb.dataStart, vb.byteLength, 0), 0
+    );
   }
 
   /// Delete only when the stored bytes still equal the caller's expectation.
@@ -549,7 +574,7 @@ export class Documents<K, V> {
   delete(key: K): void {
     const kb = key.encode();
     const status = toildbHost.del(this.__handle, kb.dataStart, kb.byteLength, 0);
-    if (status < 0) abort("ToilDB delete failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "delete");
   }
 
   /// Atomic fetch-and-delete (consume-once); returns the prior value or `null`.
@@ -596,7 +621,7 @@ export class View<K, V> {
   delete(key: K): void {
     const kb = key.encode();
     const status = toildbHost.viewDelete(this.__handle, kb.dataStart, kb.byteLength, 0);
-    if (status < 0) abort("ToilDB view.delete failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "view.delete");
   }
 
   /// Publish (overwrite) the view for `key`. Derive/job only; the host assigns
@@ -607,7 +632,7 @@ export class View<K, V> {
     const status = toildbHost.viewPublish(
       this.__handle, kb.dataStart, kb.byteLength, vb.dataStart, vb.byteLength, 0
     );
-    if (status < 0) abort("ToilDB view.publish failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "view.publish");
   }
 }
 
@@ -664,13 +689,17 @@ export class Unique<K, V> {
     return new ClaimResult<V>(true, null);
   }
 
-  /// Release `key` (only the current owner may; a non-owner release traps).
-  release(key: K, value: V): void {
+  /// Release `key`. Only its current owner may: returns false when another value
+  /// owns the key, which then stays claimed. Traps when the release failed.
+  release(key: K, value: V): bool {
     const kb = key.encode();
     const vb = value.encode();
-    toildbHost.uniqueRelease(
+    const status = toildbHost.uniqueRelease(
       this.__handle, kb.dataStart, kb.byteLength, vb.dataStart, vb.byteLength, 0
     );
+    if (__toildbErrorOf(status) == DbError.Conflict) return false;
+    __toildbCheck(status, "unique.release");
+    return true;
   }
 }
 
@@ -695,13 +724,15 @@ export class Membership<K, M> {
     this.__handle = handle;
   }
 
-  /// Whether `member` is in the set keyed by `key`.
+  /// Whether `member` is in the set keyed by `key`. Traps when the store cannot tell.
   contains(key: K, member: M): bool {
     const kb = key.encode();
     const mb = member.encode();
-    return toildbHost.membershipContains(
+    const status = toildbHost.membershipContains(
       this.__handle, kb.dataStart, kb.byteLength, mb.dataStart, mb.byteLength
-    ) == 1;
+    );
+    __toildbCheck(status, "membership.contains");
+    return status == 1;
   }
 
   /// Add `member` to the set (idempotent).
@@ -711,7 +742,7 @@ export class Membership<K, M> {
     const status = toildbHost.membershipAdd(
       this.__handle, kb.dataStart, kb.byteLength, mb.dataStart, mb.byteLength, 0
     );
-    if (status < 0) abort("ToilDB membership.add failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "membership.add");
   }
 
   /// Remove `member` from the set (idempotent).
@@ -721,7 +752,7 @@ export class Membership<K, M> {
     const status = toildbHost.membershipRemove(
       this.__handle, kb.dataStart, kb.byteLength, mb.dataStart, mb.byteLength, 0
     );
-    if (status < 0) abort("ToilDB membership.remove failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "membership.remove");
   }
 
   /// Read members strictly after an opaque cursor. A full page may require an
@@ -733,7 +764,7 @@ export class Membership<K, M> {
       this.__handle, kb.dataStart, kb.byteLength, cb.dataStart,
       cursor == null ? -1 : cb.byteLength, limit
     );
-    if (status < 0) abort("ToilDB membership.listPage failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "membership.listPage");
     const blob = __toildbTake(status);
     const out = new Array<M>();
     let off: i32 = 4;
@@ -885,24 +916,26 @@ export class Capacity<K> {
   /// Finalize a hold into a permanent consume. Returns whether the id was valid.
   confirm(key: K, reservationId: u64): bool {
     const kb = key.encode();
-    return toildbHost.capacityConfirm(
+    return __toildbDone(toildbHost.capacityConfirm(
       this.__handle, kb.dataStart, kb.byteLength, reservationId as i64, 0
-    ) == 1;
+    ), 1);
   }
 
   /// Release a hold back to available (a confirmed sale cannot be cancelled).
   cancel(key: K, reservationId: u64): bool {
     const kb = key.encode();
-    return toildbHost.capacityCancel(
+    return __toildbDone(toildbHost.capacityCancel(
       this.__handle, kb.dataStart, kb.byteLength, reservationId as i64, 0
-    ) == 1;
+    ), 1);
   }
 
   /// Set the ceiling (restock / reduce). `@job`/`@derive` only; the kind gate
   /// (compile + runtime) enforces it.
   setTotal(key: K, total: i64): void {
     const kb = key.encode();
-    toildbHost.capacitySetTotal(this.__handle, kb.dataStart, kb.byteLength, total, 0);
+    __toildbCheck(
+      toildbHost.capacitySetTotal(this.__handle, kb.dataStart, kb.byteLength, total, 0), "capacity.setTotal"
+    );
   }
 }
 
@@ -929,7 +962,7 @@ export class Counter<K> {
   /// Apply a (possibly negative) delta; saturates at the i64 bounds.
   add(key: K, delta: i64): void {
     const kb = key.encode();
-    toildbHost.counterAdd(this.__handle, kb.dataStart, kb.byteLength, delta, 0);
+    __toildbCheck(toildbHost.counterAdd(this.__handle, kb.dataStart, kb.byteLength, delta, 0), "counter.add");
   }
 }
 
@@ -1290,7 +1323,7 @@ export class Events<K, V> {
   redact(key: K, reference: EventRef): bool {
     const kb = key.encode();
     const status = toildbHost.eventsRedact(this.__handle, kb.dataStart, kb.byteLength, reference.sequence, reference.hlc);
-    if (status < 0) abort("ToilDB events.redact failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "events.redact");
     return status == 1;
   }
 
@@ -1299,7 +1332,7 @@ export class Events<K, V> {
   entries(key: K, limit: i32 = 128, after: u64 = 0): EventPage<V> {
     const kb = key.encode();
     const status = toildbHost.eventsEntries(this.__handle, kb.dataStart, kb.byteLength, limit, after);
-    if (status < 0) abort("ToilDB events.entries failed: status " + status.toString(), "toildb", 0, 0);
+    __toildbCheck(status, "events.entries");
     const reader = new DataReader(__toildbTake(status));
     const count = reader.readU32();
     const entries = new Array<EventEntry<V>>();
@@ -1341,7 +1374,9 @@ export class Events<K, V> {
   append(key: K, event: V): void {
     const kb = key.encode();
     const eb = event.encode();
-    toildbHost.append(this.__handle, kb.dataStart, kb.byteLength, eb.dataStart, eb.byteLength, 0);
+    __toildbCheck(
+      toildbHost.append(this.__handle, kb.dataStart, kb.byteLength, eb.dataStart, eb.byteLength, 0), "events.append"
+    );
   }
 
   /// Append `event` exactly once per `eventId`: a retried call with the same id is

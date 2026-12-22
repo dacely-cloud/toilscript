@@ -46,6 +46,14 @@ try {
     const { instance } = await WebAssembly.instantiate(readFileSync(out), imports);
     memory = instance.exports.memory;
     instance.exports.runAll();
+    // Clients choose the keys, so members must not get slower as an object grows.
+    for (const [kind, count, size] of [[0, 100000, 100000], [1, 100000, 1], [2, 20000, 20000]]) {
+        const start = performance.now();
+        const members = instance.exports.parseMembers(kind, count);
+        const elapsed = performance.now() - start;
+        if (members !== size) throw new Error(`parseMembers(${kind}, ${count}) kept ${members} members, expected ${size}`);
+        if (elapsed > 5000) throw new Error(`parseMembers(${kind}, ${count}) took ${Math.round(elapsed)} ms`);
+    }
     console.log("JSON test suite: ALL PASS");
 } catch (e) {
     console.error("JSON test suite: FAIL");

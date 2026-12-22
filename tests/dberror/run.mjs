@@ -38,6 +38,11 @@ class User {
 class App {
   @collection static users: Documents<Key, User>;
   @collection static pages: View<Key, User>;
+  @collection static log: Events<Key, User>;
+  @collection static hits: Counter<Key>;
+  @collection static names: Unique<Key, User>;
+  @collection static blocked: Membership<Key, User>;
+  @collection static seats: Capacity<Key>;
 }
 
 /// A read that misses returns null; the typed reason is Db.lastError().
@@ -60,6 +65,23 @@ export function cas(expectMissing: bool): bool {
 
 export function publishPage(): void { App.pages.publish(new Key("alice"), new User()); }
 export function deletePage(): void { App.pages.delete(new Key("alice")); }
+
+/// Each call reports 0 or 1, or traps. Writes without a result report 1.
+export function call(op: i32): bool {
+  const key = new Key("alice");
+  if (op == 0) App.log.append(key, new User());
+  else if (op == 1) App.hits.add(key, 1);
+  else if (op == 2) App.seats.setTotal(key, 5);
+  else if (op == 3) return App.names.release(key, new User());
+  else if (op == 4) return App.users.exists(key);
+  else if (op == 5) return App.blocked.contains(key, new User());
+  else if (op == 6) return App.users.create(key, new User());
+  else if (op == 7) return App.users.enqueue(key, new User());
+  else if (op == 8) return App.seats.confirm(key, 1);
+  else if (op == 9) return App.seats.cancel(key, 1);
+  return true;
+}
+export function lastError(): i32 { return <i32>Db.lastError(); }
 
 export function logMessage(): bool { return Log.info("hello server"); }
 
@@ -118,6 +140,7 @@ let casStatus = 1;
 let casExpectedLen = 0;
 let logged = "";
 let viewStatus = 0;
+let opStatus = 0;
 function readString(ptr) {
     if (!ptr || !memory) return "";
     const u32 = new Uint32Array(memory.buffer);
@@ -139,6 +162,16 @@ const imports = {
         },
         "data.view_publish"() { return viewStatus; },
         "data.view_delete"() { return viewStatus; },
+        "data.append"() { return opStatus; },
+        "data.counter_add"() { return opStatus; },
+        "data.capacity_set_total"() { return opStatus; },
+        "data.unique_release"() { return opStatus; },
+        "data.exists"() { return opStatus; },
+        "data.membership_contains"() { return opStatus; },
+        "data.create"() { return opStatus; },
+        "data.enqueue"() { return opStatus; },
+        "data.capacity_confirm"() { return opStatus; },
+        "data.capacity_cancel"() { return opStatus; },
         server_log(level, ptr, len) {
             if (level !== 0) throw new Error("wrong log level");
             logged = new TextDecoder().decode(new Uint8Array(memory.buffer, ptr, len));
@@ -206,6 +239,39 @@ viewStatus = -(0x10000 + 0x0402);
 for (const operation of [x.publishPage, x.deletePage]) {
     try { operation(); fail("fenced view write did not abort"); }
     catch (e) { check("fenced view write aborts before a fold can commit", /ToilDB view\.(publish|delete) failed: status -66562/.test(String(e)), true); }
+}
+
+// A write whose status a caller cannot see, and a question whose "no" would be a wrong answer, abort.
+const attempt = (op) => {
+    try { return x.call(op); } catch (e) { return String(e); }
+};
+for (const [op, name, success] of [
+    [0, "events.append", 0], [1, "counter.add", 0], [2, "capacity.setTotal", 0], [3, "unique.release", 0],
+    [4, "exists", 1], [5, "membership.contains", 1],
+]) {
+    opStatus = success;
+    check(`${name} succeeds`, attempt(op), 1);
+    for (const status of [-1030, -1031, -1040, -1041]) {
+        opStatus = status;
+        check(`${name} aborts on ${status}`, String(attempt(op)).includes(`ToilDB ${name} failed: status ${status}`), true);
+    }
+}
+opStatus = 0;
+check("exists: absent", attempt(4), 0);
+check("contains: not a member", attempt(5), 0);
+opStatus = -1004;
+check("release: owned by another value", attempt(3), 0);
+
+// The other calls answer false when nothing was written, and lastError() says whether that was a failure.
+for (const [op, name, success, refusal] of [[6, "create", 0, -1003], [7, "enqueue", 0, -1003], [8, "confirm", 1, 0], [9, "cancel", 1, 0]]) {
+    opStatus = success;
+    check(`${name} succeeds`, attempt(op), 1);
+    opStatus = -1031;
+    check(`${name} unavailable -> false`, attempt(op), 0);
+    check(`${name} unavailable -> lastError`, x.lastError(), 31);
+    opStatus = refusal;
+    check(`${name} refused -> false`, attempt(op), 0);
+    check(`${name} refused -> no failure`, x.lastError(), 0);
 }
 check("Log emits successfully", x.logMessage(), 1);
 check("Log passes UTF-8 to the server import", logged, "hello server");

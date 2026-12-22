@@ -36,6 +36,7 @@ export class JSON {
     private items: Array<JSON> | null = null; // ARR
     private keys: Array<string> | null = null; // OBJ
     private vals: Array<JSON> | null = null; // OBJ
+    private index: KeyIndex | null = null; // OBJ with more than KeyIndex.MIN_KEYS keys
 
     // ---- value factories ----
 
@@ -93,10 +94,32 @@ export class JSON {
         return this;
     }
 
+    /** Set a member. An existing key keeps its position and takes the new value, as in JavaScript. */
     set(key: string, value: JSON): JSON {
-        this.keys!.push(key);
+        const keys = this.keys!;
+        const at = this.find(key);
+        if (at >= 0) {
+            this.vals![at] = value;
+            return this;
+        }
         this.vals!.push(value);
+        if (keys.push(key) > KeyIndex.MIN_KEYS) {
+            let index = this.index;
+            if (!index) this.index = index = new KeyIndex();
+            index.extend(keys);
+        }
         return this;
+    }
+
+    /** Position of a key in an object value, or -1. */
+    private find(key: string): i32 {
+        const keys = this.keys!;
+        const index = this.index;
+        if (index) return index.find(keys, key);
+        for (let i = 0, n = keys.length; i < n; i++) {
+            if (keys[i] == key) return i;
+        }
+        return -1;
     }
 
     // ---- kind predicates ----
@@ -131,7 +154,8 @@ export class JSON {
         if (this.kind == JSON.STR) return this.str.length ? i64.parse(this.str) : 0;
         if (this.kind != JSON.NUM) return 0;
         if (this.numKind == JSON.N_I64) return this.inum;
-        if (this.numKind == JSON.N_U64) return <i64>this.unum;
+        // Numbers above the signed range read as its end, never as a negative value.
+        if (this.numKind == JSON.N_U64) return <i64>min<u64>(this.unum, <u64>i64.MAX_VALUE);
         return <i64>this.fnum;
     }
 
@@ -165,29 +189,21 @@ export class JSON {
     }
 
     has(key: string): bool {
-        if (this.kind == JSON.OBJ) {
-            const keys = this.keys!;
-            for (let i = 0, n = keys.length; i < n; i++) {
-                if (keys[i] == key) return true;
-            }
-        }
-        return false;
+        return this.kind == JSON.OBJ && this.find(key) >= 0;
     }
 
     /** Value of an object key, or a null value if absent / not an object. */
     get(key: string): JSON {
         if (this.kind == JSON.OBJ) {
-            const keys = this.keys!;
-            for (let i = 0, n = keys.length; i < n; i++) {
-                if (keys[i] == key) return this.vals![i];
-            }
+            const at = this.find(key);
+            if (at >= 0) return this.vals![at];
         }
         return JSON.nul();
     }
 
-    /** Keys of an object value, else an empty array. */
+    /** Keys of an object value in insertion order, else an empty array. The array is a copy. */
     objectKeys(): Array<string> {
-        return this.kind == JSON.OBJ ? this.keys! : new Array<string>();
+        return this.kind == JSON.OBJ ? this.keys!.slice() : new Array<string>();
     }
 
     // ---- serialize this value to JSON text ----
@@ -336,6 +352,79 @@ export class JSON {
     }
 }
 
+/**
+ * Finds the position of a key among many. Internal.
+ *
+ * Clients choose the keys of a parsed object, and this library has no secret to seed a hash with
+ * (`JSON` needs no host import), so a hash table could be filled with colliding keys. This is a
+ * crit-bit tree instead: a lookup visits at most the bits of the key, whatever the other keys are,
+ * which keeps parsing linear in the size of the text.
+ *
+ * Every inner node takes three entries of `nodes`: the first bit in which its two sides differ, then
+ * the two children. A child is another node, or `~position` of a key. Bits are numbered from the
+ * start of the string, 32 per character, and increase on every path from the root. Bit 15 of a
+ * character says that the string has not ended yet, bits 16 to 31 are its code unit.
+ */
+class KeyIndex {
+    /** Smaller objects are scanned, which is as fast and allocates nothing. */
+    static readonly MIN_KEYS: i32 = 16;
+
+    private nodes: Array<i32> = new Array<i32>();
+    private root: i32 = ~0;
+    /** How many keys are in the index. The first one needs no node. */
+    private size: i32 = 1;
+
+    /** Add the keys that were appended to `keys`. All of them are distinct. */
+    extend(keys: Array<string>): void {
+        while (this.size < keys.length) this.add(keys, this.size++);
+    }
+
+    find(keys: Array<string>, key: string): i32 {
+        const at = this.closest(key);
+        return keys[at] == key ? at : -1;
+    }
+
+    private add(keys: Array<string>, position: i32): void {
+        const key = keys[position];
+        const other = keys[this.closest(key)];
+        let at = 0;
+        while (KeyIndex.symbol(key, at) == KeyIndex.symbol(other, at)) at++;
+        const bit: u32 = (<u32>at << 5) + clz<u32>(KeyIndex.symbol(key, at) ^ KeyIndex.symbol(other, at));
+
+        const nodes = this.nodes;
+        let parent = -1; // entry that refers to `child`
+        let child = this.root;
+        while (child >= 0 && <u32>nodes[child] < bit) {
+            parent = child + 1 + KeyIndex.side(key, nodes[child]);
+            child = nodes[parent];
+        }
+        const node = nodes.length;
+        const side = KeyIndex.side(key, bit);
+        nodes.push(bit);
+        nodes.push(side ? child : ~position);
+        nodes.push(side ? ~position : child);
+        if (parent < 0) this.root = node;
+        else nodes[parent] = node;
+    }
+
+    /** Position of the only key that can equal `key`. */
+    private closest(key: string): i32 {
+        const nodes = this.nodes;
+        let child = this.root;
+        while (child >= 0) child = nodes[child + 1 + KeyIndex.side(key, nodes[child])];
+        return ~child;
+    }
+
+    /** Which side of a node on `bit` holds `key`. */
+    private static side(key: string, bit: u32): i32 {
+        return (KeyIndex.symbol(key, bit >> 5) >> (31 - (bit & 31))) & 1;
+    }
+
+    private static symbol(key: string, at: i32): u32 {
+        return at < key.length ? 0x10000 | key.charCodeAt(at) : 0;
+    }
+}
+
 /** Recursive-descent parser producing a `JSON` value tree. Internal. */
 /**
  * Maximum array/object nesting depth. Recursive descent costs stack per level, so an
@@ -460,7 +549,10 @@ class Parser {
             this.pos++;
             intDigits++;
         }
-        if (intDigits == 0) return this.fail("invalid number");
+        // JSON allows a zero in front only when it is the whole integer part.
+        if (intDigits == 0 || (intDigits > 1 && this.src.charCodeAt(this.pos - intDigits) == 0x30)) {
+            return this.fail("invalid number");
+        }
         if (!this.atEnd() && this.peek() == 0x2e) {
             isFloating = true;
             this.pos++;
@@ -483,15 +575,18 @@ class Parser {
             if (exp == 0) return this.fail("invalid number");
         }
         const slice = this.src.substring(start, this.pos);
-        if (isFloating) return JSON.fromF64(parseFloat(slice));
-        if (slice.charCodeAt(0) == 0x2d) {
-            let v: i64 = 0;
-            for (let i = 1, n = slice.length; i < n; i++) v = v * 10 - <i64>(slice.charCodeAt(i) - 0x30);
-            return JSON.fromI64(v);
-        }
+        // Integers stay exact while 64 bits hold them. Larger ones become the nearest double, as in
+        // JavaScript, so that a range check never sees a small wrapped value.
+        const negative = slice.charCodeAt(0) == 0x2d;
+        const limit: u64 = negative ? <u64>1 << 63 : u64.MAX_VALUE;
         let v: u64 = 0;
-        for (let i = 0, n = slice.length; i < n; i++) v = v * 10 + <u64>(slice.charCodeAt(i) - 0x30);
-        return JSON.fromU64(v);
+        for (let i = <i32>negative, n = slice.length; i < n && !isFloating; i++) {
+            const digit = <u64>(slice.charCodeAt(i) - 0x30);
+            if (v > (limit - digit) / 10) isFloating = true;
+            else v = v * 10 + digit;
+        }
+        if (isFloating) return JSON.fromF64(parseFloat(slice));
+        return negative ? JSON.fromI64(-<i64>v) : JSON.fromU64(v);
     }
 
     private parseArray(): JSON {

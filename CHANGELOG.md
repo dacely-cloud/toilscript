@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.1.69] - 2026-12-22
+
+- Never compile a route without the guard its author wrote. `@ratelimit` accepts constant expressions and named constants (`5 * MINUTE`), and works on a `@rest` or `@service` class for every route without a limit of its own. Anything that cannot become a guard is now a compile error: other argument shapes, `@auth` with arguments, guards on streams, plain functions and methods without a route, names such as `@Auth` or `@rateLimit`, and a controller that extends a guarded class without repeating the guard. A transform that implements such a name itself must remove the decorator.
+- Keep one value per key in `JSON` objects. `set` replaces an existing key, `JSON.parse` keeps the last value like JavaScript, and `objectKeys()` returns a copy. Lookups in objects with more than 16 keys use an index whose cost clients cannot raise by choosing the keys: reading all members of a 10,000-key object takes 1 ms instead of 119 ms.
+- Read JSON integers beyond 64 bits as the nearest double, like JavaScript, instead of wrapping them to a small value, and reject leading zeros. `asI64()` of a number above the signed range returns `i64.MAX_VALUE`, not a negative value.
+- Never let a failed ToilDB operation pass for a success or an answer. `Events.append`, `Counter.add`, `Capacity.setTotal`, `Documents.exists` and `Membership.contains` trap when the store is unavailable, like the other operations that cannot report it. `Unique.release` returns whether the caller owned the key, and traps on failure. `create`, `enqueue`, `confirm` and `cancel` still return `false`, and `Db.lastError()` now tells a failure from a plain refusal.
+- Run `finally` blocks when `break` or `continue` leaves the `try` or `catch` block, and run every enclosing one from the inside out for `return` as well. A `return` from an inlined function with `finally` no longer returns from its caller, and `return call()` with a `void` call no longer drops the call.
+- Build URLs in the generated `Server.REST` client by whole path segments, so `:id` never fills part of `:idx`, and reject path parameters that are empty, `.` or `..`, which would request a different route.
+- Keep the promise that malformed `@data` input clears `DataReader.ok` instead of trapping: lengths near 2^31 no longer overflow the bounds check, a message cannot ask for more array elements than it has bytes (plus 65,536 for elements without fields), and arrays nest at most 512 deep, like JSON.
+- Merge AssemblyScript's current `main`, commit `14096d0a` (#3053), which aligns automatic semicolon insertion with TypeScript.
+- Make modules smaller without any work at startup. A shrinking build stores a static string in one data segment instead of two when there are many, and `toildb.types` lists only the types a collection stores. A server module of 802 KB becomes 749 KB and loads about a quarter faster.
+- Build and test with TypeScript 7.1.2 only, through its stable API paths, and run the migration suite in `npm test`.
+
 ## [v0.1.68] - 2026-11-17
 
 - Merge AssemblyScript's current `main`, commit `b6bda05c29c9eb7d07d7f6cb2703508483b30493` (v0.28.20), including faster calendar calculations and the compact-imports feature flag. Preserve ToilScript's unsigned `Date.now()` host ABI and all fork compiler, standard library, metadata, and editor extensions.

@@ -115,7 +115,8 @@ import {
   Flow,
   LocalFlags,
   FieldFlags,
-  ConditionKind
+  ConditionKind,
+  PendingAction
 } from "./flow";
 
 import {
@@ -2719,7 +2720,7 @@ export class Compiler extends DiagnosticEmitter {
       return module.unreachable();
     }
     flow.set(FlowFlags.Breaks);
-    return module.br(breakLabel);
+    return this.makeBreak(flow);
   }
 
   private compileContinueStatement(
@@ -2746,7 +2747,54 @@ export class Compiler extends DiagnosticEmitter {
       return module.unreachable();
     }
     flow.set(FlowFlags.Continues | FlowFlags.Terminates);
-    return module.br(continueLabel);
+    return this.makeContinue(flow);
+  }
+
+  /** Makes a branch to the break label, by way of the next finally block in between, if any. */
+  private makeBreak(flow: Flow): ExpressionRef {
+    let context = flow.getTryFinallyContext();
+    // The label differs from the one around the try block if the target is within
+    if (context && context.breakLabel == flow.breakLabel) {
+      return this.makePendingAction(context, PendingAction.Break);
+    }
+    return this.module.br(assert(flow.breakLabel));
+  }
+
+  /** Makes a branch to the continue label, by way of the next finally block in between, if any. */
+  private makeContinue(flow: Flow): ExpressionRef {
+    let context = flow.getTryFinallyContext();
+    if (context && context.continueLabel == flow.continueLabel) {
+      return this.makePendingAction(context, PendingAction.Continue);
+    }
+    return this.module.br(assert(flow.continueLabel));
+  }
+
+  /** Makes a return of the given value, if any, by way of the next finally block in between, if any. */
+  private makeReturn(flow: Flow, expr: ExpressionRef): ExpressionRef {
+    let module = this.module;
+    let context = flow.getTryFinallyContext();
+    if (context) {
+      let returnType = flow.returnType;
+      let pendingReturn = this.makePendingAction(context, PendingAction.Return);
+      return expr
+        ? module.block(null, [
+            module.local_set(context.tryFinallyPendingValueLocal, expr, returnType.isManaged),
+            pendingReturn
+          ])
+        : pendingReturn;
+    }
+    if (flow.isInline) return module.br(assert(flow.inlineReturnLabel), 0, expr);
+    return module.return(expr);
+  }
+
+  /** Makes a branch to the finally block of the given context that resumes with `action` afterwards. */
+  private makePendingAction(context: Flow, action: PendingAction): ExpressionRef {
+    let module = this.module;
+    context.tryFinallyPendingActions |= action;
+    return module.block(null, [
+      module.local_set(context.tryFinallyPendingActionLocal, module.i32(action), false),
+      module.br(assert(context.tryFinallyDispatchLabel))
+    ]);
   }
 
   private compileDoStatement(
@@ -3156,44 +3204,10 @@ export class Compiler extends DiagnosticEmitter {
     // Remember that this flow returns
     flow.set(FlowFlags.Returns | FlowFlags.Terminates);
 
-    // Handle try-finally context: defer return until after finally
-    let tryFinallyContext = flow.getTryFinallyContext();
-    if (tryFinallyContext) {
-      let pendingActionLocal = tryFinallyContext.tryFinallyPendingActionLocal;
-      let pendingValueLocal = tryFinallyContext.tryFinallyPendingValueLocal;
-      let dispatchLabel = assert(tryFinallyContext.tryFinallyDispatchLabel);
-      let stmts = new Array<ExpressionRef>();
-
-      // Store return value if any
-      if (expr && returnType != Type.void) {
-        stmts.push(module.local_set(pendingValueLocal, expr, returnType.isManaged));
-      }
-
-      // Set pending action to RETURN (1)
-      stmts.push(module.local_set(pendingActionLocal, module.i32(1), false));
-
-      // Branch to finally dispatch
-      stmts.push(module.br(dispatchLabel));
-
-      return module.flatten(stmts);
+    if (expr && this.currentType == Type.void) {
+      return module.block(null, [ expr, this.makeReturn(flow, 0) ]);
     }
-
-    // Handle inline return
-    if (flow.isInline) {
-      let inlineReturnLabel = assert(flow.inlineReturnLabel);
-      return expr
-        ? this.currentType == Type.void
-          ? module.block(null, [ expr, module.br(inlineReturnLabel) ])
-          : module.br(inlineReturnLabel, 0, expr)
-        : module.br(inlineReturnLabel);
-    }
-
-    // Otherwise emit a normal return
-    return expr
-      ? this.currentType == Type.void
-        ? module.block(null, [ expr, module.return() ])
-        : module.return(expr)
-      : module.return();
+    return this.makeReturn(flow, expr);
   }
 
   private compileSwitchStatement(
@@ -3452,8 +3466,9 @@ export class Compiler extends DiagnosticEmitter {
     // Handle finally clause if present
     let finallyStatements = statement.finallyStatements;
     if (finallyStatements) {
-      // Set up pending action pattern for deferred control flow
-      // pendingAction: 0=normal, 1=return, 2=break, 3=continue
+      // Set up pending action pattern for deferred control flow. A statement leaving the
+      // try or catch block stores its action, branches to the finally block, and the
+      // dispatch after it resumes the action in the outer flow.
       let returnType = outerFlow.returnType;
       let targetFunction = outerFlow.targetFunction;
 
@@ -3480,7 +3495,6 @@ export class Compiler extends DiagnosticEmitter {
       tryFlow.tryFinallyPendingActionLocal = pendingActionLocal.index;
       tryFlow.tryFinallyPendingValueLocal = pendingValueLocalIndex;
       tryFlow.tryFinallyDispatchLabel = dispatchLabel;
-      tryFlow.tryFinallyReturnType = returnType;
 
       this.currentFlow = tryFlow;
       let tryStmts2 = new Array<ExpressionRef>();
@@ -3499,7 +3513,6 @@ export class Compiler extends DiagnosticEmitter {
         catchFlow.tryFinallyPendingActionLocal = pendingActionLocal.index;
         catchFlow.tryFinallyPendingValueLocal = pendingValueLocalIndex;
         catchFlow.tryFinallyDispatchLabel = dispatchLabel;
-        catchFlow.tryFinallyReturnType = returnType;
 
         this.currentFlow = catchFlow;
 
@@ -3582,28 +3595,18 @@ export class Compiler extends DiagnosticEmitter {
 
       // If finally always returns/terminates, skip dispatch logic
       if (!finallyTerminates) {
-        // Dispatch based on pendingAction
-        // if (pendingAction == 1) return pendingValue;
-        if (returnType != Type.void && pendingValueLocal) {
-          dispatchStmts.push(
-            module.if(
-              module.binary(BinaryOp.EqI32,
-                module.local_get(pendingActionLocal.index, TypeRef.I32),
-                module.i32(1)
-              ),
-              module.return(module.local_get(pendingValueLocal.index, returnType.toRef()))
-            )
-          );
-        } else {
-          dispatchStmts.push(
-            module.if(
-              module.binary(BinaryOp.EqI32,
-                module.local_get(pendingActionLocal.index, TypeRef.I32),
-                module.i32(1)
-              ),
-              module.return()
-            )
-          );
+        let pendingActions = tryFlow.tryFinallyPendingActions;
+        if (catchFlow) pendingActions |= catchFlow.tryFinallyPendingActions;
+        if (pendingActions & PendingAction.Return) {
+          this.makeDispatch(dispatchStmts, pendingActionLocal, PendingAction.Return, this.makeReturn(outerFlow,
+            pendingValueLocal ? module.local_get(pendingValueLocal.index, returnType.toRef()) : 0
+          ));
+        }
+        if (pendingActions & PendingAction.Break) {
+          this.makeDispatch(dispatchStmts, pendingActionLocal, PendingAction.Break, this.makeBreak(outerFlow));
+        }
+        if (pendingActions & PendingAction.Continue) {
+          this.makeDispatch(dispatchStmts, pendingActionLocal, PendingAction.Continue, this.makeContinue(outerFlow));
         }
       }
 
@@ -3619,10 +3622,12 @@ export class Compiler extends DiagnosticEmitter {
         dispatchStmts.push(module.unreachable());
       }
 
-      let fullBlockStmts = new Array<ExpressionRef>(1 + dispatchStmts.length);
-      fullBlockStmts[0] = tryBlock;
+      let fullBlockStmts = new Array<ExpressionRef>(2 + dispatchStmts.length);
+      // The local outlives the statement, which can run again in a loop
+      fullBlockStmts[0] = module.local_set(pendingActionLocal.index, module.i32(PendingAction.None), false);
+      fullBlockStmts[1] = tryBlock;
       for (let i = 0; i < dispatchStmts.length; i++) {
-        fullBlockStmts[1 + i] = dispatchStmts[i];
+        fullBlockStmts[2 + i] = dispatchStmts[i];
       }
       let fullBlock = module.block(null, fullBlockStmts);
 
@@ -3634,14 +3639,17 @@ export class Compiler extends DiagnosticEmitter {
           outerFlow.set(FlowFlags.Returns);
         }
       } else if (catchFlow) {
-        if (tryFlowTerminates && catchFlowTerminates) {
-          outerFlow.set(FlowFlags.Terminates);
-        } else {
-          outerFlow.inheritAlternatives(tryFlow, catchFlow);
-        }
+        outerFlow.inheritAlternatives(tryFlow, catchFlow);
       } else {
         outerFlow.mergeSideEffects(tryFlow);
       }
+      // The finally block itself can leave a loop
+      outerFlow.set(finallyFlow2.flags & (
+        FlowFlags.Breaks |
+        FlowFlags.Continues |
+        FlowFlags.ConditionallyBreaks |
+        FlowFlags.ConditionallyContinues
+      ));
 
       return fullBlock;
     }
@@ -3668,6 +3676,25 @@ export class Compiler extends DiagnosticEmitter {
     }
 
     return module.try(tryLabel, tryBodyExpr, catchTags, catchBodies, null);
+  }
+
+  /** Resumes `action` after a finally block if it is the pending one. */
+  private makeDispatch(
+    stmts: ExpressionRef[],
+    pendingActionLocal: Local,
+    action: PendingAction,
+    resume: ExpressionRef
+  ): void {
+    let module = this.module;
+    stmts.push(
+      module.if(
+        module.binary(BinaryOp.EqI32,
+          module.local_get(pendingActionLocal.index, TypeRef.I32),
+          module.i32(action)
+        ),
+        resume
+      )
+    );
   }
 
   /** Compiles a variable statement. Returns `0` if an initializer is not necessary. */

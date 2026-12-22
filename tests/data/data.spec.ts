@@ -209,6 +209,71 @@ function testJsonShape(): void {
   assert(m.toJSON().toString() == "{\"id\":5,\"inner\":{\"v\":\"9\",\"s\":\"t\"},\"tail\":false}");
 }
 
+@data class Nothing {}
+@data class Tree { value: u8 = 0; children: Array<Tree> = []; }
+@data class Pile { empties: Array<Nothing> = []; }
+@data class Piles { piles: Array<Pile> = []; }
+
+function testHostileLengths(): void {
+  const lengths: u32[] = [5, 0x7FFFFFFD, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF];
+  for (let i = 0; i < lengths.length; ++i) {
+    // The offset is not 0, so that adding the length to it would overflow
+    const bytes = new DataWriter().writeU32(1).writeU32(lengths[i]).writeU32(0).toBytes();
+    let r = new DataReader(bytes);
+    r.readU32();
+    assert(r.readBytes().length == 0 && !r.ok);
+    r = new DataReader(bytes);
+    r.readU32();
+    assert(r.readString() == "" && !r.ok);
+  }
+}
+
+function testHostileCounts(): void {
+  // Elements that take no bytes would let four bytes ask for four billion of them
+  let r = new DataReader(new DataWriter().writeU32(0xFFFFFFFF).toBytes());
+  assert(Pile.decodeFrom(r).empties.length == 0 && !r.ok);
+
+  // The bound is on the message, not on each array in it
+  const w = new DataWriter();
+  w.writeU32(1000);
+  for (let i = 0; i < 1000; ++i) w.writeU32(4000);
+  r = new DataReader(w.toBytes());
+  assert(Piles.decodeFrom(r).piles.length < 1000 && !r.ok);
+
+  // Real ones still round-trip
+  const pile = new Pile();
+  for (let i = 0; i < 1000; ++i) pile.empties.push(new Nothing());
+  assert(Pile.decode(pile.encode()).empties.length == 1000);
+}
+
+function testHostileDepth(): void {
+  const w = new DataWriter();
+  for (let i = 0; i < 200000; ++i) w.writeU8(1).writeU32(1);
+  let r = new DataReader(w.writeU8(1).writeU32(0).toBytes());
+  Tree.decodeFrom(r);
+  assert(!r.ok);
+
+  // Depth counts nesting, not arrays: wide and reasonably deep trees decode
+  const root = new Tree();
+  for (let i = 0; i < 2000; ++i) {
+    const child = new Tree();
+    child.children.push(new Tree());
+    root.children.push(child);
+  }
+  let tip = root;
+  for (let i = 0; i < 400; ++i) {
+    const next = new Tree();
+    next.value = <u8>i;
+    tip.children.push(next);
+    tip = next;
+  }
+  r = new DataReader(root.encode());
+  r.readU32();
+  const copy = Tree.decodeFrom(r);
+  assert(r.ok && r.remaining() == 0 && copy.children.length == 2001);
+  assert(copy.children[2000].children[0].children[0].value == 2);
+}
+
 export function runAll(): void {
   testWriterReader();
   testScalars();
@@ -217,4 +282,7 @@ export function runAll(): void {
   testArrays();
   testTypeId();
   testJsonShape();
+  testHostileLengths();
+  testHostileCounts();
+  testHostileDepth();
 }

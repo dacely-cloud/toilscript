@@ -132,10 +132,18 @@ declare function cache(edgeMinutes: i32, browserSeconds?: i32, privateScope?: bo
 /** Rate-limiting strategy for `@ratelimit`. Values match the runtime `RateLimit` enum. */
 declare enum RateLimit { FixedWindow, SlidingWindow, TokenBucket, TrailingWindow }
 
-/** Rate-limit a route: `@ratelimit(strategy, limit, window)`. */
-declare function ratelimit(strategy: RateLimit, limit: i32, window: i32): ToilRouteDecorator;
+/**
+ * Rate-limit a route or a `@remote`: `@ratelimit(strategy, limit, window)`. The arguments must be
+ * compile-time constants. On a `@rest` or `@service` class it applies to every route without a
+ * `@ratelimit` of its own, and each route keeps its own budget.
+ */
+declare function ratelimit(strategy: RateLimit, limit: i32, window: i32): ((target: Function) => void) & ToilRouteDecorator;
 
-/** Require a valid session for a `@rest` class or route method (`@auth`). 401 otherwise. */
+/**
+ * Require a valid session (`@auth`), 401 otherwise: on a `@rest` or `@service` class, one of its
+ * routes or `@remote` methods, or a free `@remote` function. A class extending a guarded class must
+ * repeat it. Streams check the session in `@connect`.
+ */
 declare function auth(target: Function): void;
 declare function auth(target: Object, propertyKey: string | symbol, descriptor: TypedPropertyDescriptor<any>): void;
 
@@ -309,8 +317,10 @@ declare class Documents<K, V> {
   scan(limit:i32,cursor?:Uint8Array|null):DocumentPage<K,V>;
   get(key: K): V | null;
   require(key: K): V;
+  /** Whether the record exists. Traps when the store cannot tell. */
   exists(key: K): bool;
   getMany(keys: K[]): (V | null)[];
+  /** Create the record if absent. False when it exists, or when `Db.lastError()` names a failure. */
   create(key: K, value: V): bool;
   patch(key: K, value: V): V;
   /** Replace if stored bytes equal expected; null expects absence. Owner-cell only,
@@ -329,7 +339,7 @@ declare class Documents<K, V> {
    *  the same tenant's own writes. See {@link UpsertResult}. */
   upsert(key: K, value: V): UpsertResult;
   /** Submit a replacement of an existing record; true when accepted, false on
-   *  absence or rejection. Does not compare against an earlier application read. */
+   *  absence or rejection (see `Db.lastError()`). Does not compare against an earlier application read. */
   enqueue(key: K, value: V): bool;
   delete(key: K): void;
   getDelete(key: K): V | null;
@@ -356,7 +366,8 @@ declare class Unique<K, V> {
   /** Bounded owner lookup in input order; null for unclaimed keys. */
   lookupMany(keys: K[]): Array<V | null>;
   claim(key: K, value: V): ClaimResult<V>;
-  release(key: K, value: V): void;
+  /** Release `key`. False when another value owns it; traps when the release failed. */
+  release(key: K, value: V): bool;
 }
 
 /** A page in encoded-member byte order, with an opaque continuation cursor. */
@@ -380,6 +391,7 @@ declare class MembershipPage<M> {
 
 /** An unordered set (spec 7.3): followers, tags, ACLs, room members. */
 declare class Membership<K, M> {
+  /** Whether `member` is in the set. Traps when the store cannot tell. */
   contains(key: K, member: M): bool;
   add(key: K, member: M): void;
   remove(key: K, member: M): void;
@@ -391,7 +403,9 @@ declare class Membership<K, M> {
 declare class Capacity<K> {
   available(key: K): i64;
   reserve(key: K, amount: i64, ttlMs: i64): u64;
+  /** Finalize a hold. False when the id is not valid, or when `Db.lastError()` names a failure. */
   confirm(key: K, reservationId: u64): bool;
+  /** Release a hold. False when it is not held, or when `Db.lastError()` names a failure. */
   cancel(key: K, reservationId: u64): bool;
   setTotal(key: K, total: i64): void;
 }
@@ -600,7 +614,8 @@ declare class Db {
   static runDerive(database: string, method: string, body: () => void): void;
   static changes(): DbChanges;
   static budget(): DbBudget;
-  /** The failure recorded by the most recent read that returned `null`. */
+  /** The failure recorded by the most recent read that returned `null`, or `create`, `enqueue`,
+   *  `confirm` or `cancel` that returned `false`. */
   static lastError(): DbError;
   /** Decode a raw negative host status into its typed failure. */
   static errorOf(status: i32): DbError;
@@ -961,7 +976,7 @@ declare class JSON {
 
   /** Append a value to a JSON array; returns `this` for chaining. */
   push(value: JSON): JSON;
-  /** Set a key on a JSON object; returns `this` for chaining. */
+  /** Set a key on a JSON object, replacing its value if it exists; returns `this` for chaining. */
   set(key: string, value: JSON): JSON;
 
   isNull(): bool;
@@ -985,7 +1000,7 @@ declare class JSON {
   has(key: string): bool;
   /** Value for `key` on an object. */
   get(key: string): JSON;
-  /** The keys of an object. */
+  /** The keys of an object in insertion order, as a new array. */
   objectKeys(): Array<string>;
 
   /** Serialize this value tree to a JSON string. */
