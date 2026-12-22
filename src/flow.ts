@@ -191,6 +191,14 @@ export const enum FieldFlags {
   Initialized = 1 << 0
 }
 
+/** How a statement left a try or catch block that has a finally block. A set of flags at compile time. */
+export const enum PendingAction {
+  None = 0,
+  Return = 1 << 0,
+  Break = 1 << 1,
+  Continue = 1 << 2
+}
+
 /** Condition kinds. */
 export const enum ConditionKind {
   /** Outcome of the condition is unknown */
@@ -265,14 +273,14 @@ export class Flow {
   trueFlows: Map<ExpressionRef,Flow> | null = null;
   /** Alternative flows if a compound expression is false-ish. */
   falseFlows: Map<ExpressionRef,Flow> | null = null;
-  /** Try-finally context: local index for pending action (0=none, 1=return, 2=break, 3=continue). */
+  /** Try-finally context: local index for the {@link PendingAction}. */
   tryFinallyPendingActionLocal: i32 = -1;
   /** Try-finally context: local index for pending return value. */
   tryFinallyPendingValueLocal: i32 = -1;
   /** Try-finally context: label to branch to for finally dispatch. */
   tryFinallyDispatchLabel: string | null = null;
-  /** Try-finally context: return type for the pending value. */
-  tryFinallyReturnType: Type | null = null;
+  /** Try-finally context: actions that statements within leave pending for after finally. */
+  tryFinallyPendingActions: PendingAction = PendingAction.None;
 
   /** Tests if this is an inline flow. */
   get isInline(): bool {

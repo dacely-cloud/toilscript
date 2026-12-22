@@ -6,6 +6,7 @@
 - Keep one value per key in `JSON` objects. `set` replaces an existing key, `JSON.parse` keeps the last value like JavaScript, and `objectKeys()` returns a copy. Lookups in objects with more than 16 keys use an index whose cost clients cannot raise by choosing the keys: reading all members of a 10,000-key object takes 1 ms instead of 119 ms.
 - Read JSON integers beyond 64 bits as the nearest double, like JavaScript, instead of wrapping them to a small value, and reject leading zeros. `asI64()` of a number above the signed range returns `i64.MAX_VALUE`, not a negative value.
 - Never let a failed ToilDB operation pass for a success or an answer. `Events.append`, `Counter.add`, `Capacity.setTotal`, `Documents.exists` and `Membership.contains` trap when the store is unavailable, like the other operations that cannot report it. `Unique.release` returns whether the caller owned the key, and traps on failure. `create`, `enqueue`, `confirm` and `cancel` still return `false`, and `Db.lastError()` now tells a failure from a plain refusal.
+- Run `finally` blocks when `break` or `continue` leaves the `try` or `catch` block, and run every enclosing one from the inside out for `return` as well. A `return` from an inlined function with `finally` no longer returns from its caller, and `return call()` with a `void` call no longer drops the call.
 
 ## [v0.1.68] - 2026-11-17
 

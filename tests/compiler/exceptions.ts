@@ -576,3 +576,200 @@ function testCatchCustomError2(): bool {
   return false;
 }
 assert(testCatchCustomError2());
+
+// A finally block runs whichever way the try or catch block is left
+let trace = "";
+function log(text: string): i32 {
+  trace += text;
+  return trace.length;
+}
+function traceOf(run: () => i32): string {
+  trace = "";
+  let result = run();
+  return trace + "=" + result.toString();
+}
+
+assert(traceOf(() => {
+  let i = 0;
+  while (true) {
+    try {
+      if (i == 2) break;
+      log("t");
+    } finally {
+      log("f");
+    }
+    i++;
+  }
+  log("e");
+  return i;
+}) == "tftffe=2");
+
+assert(traceOf(() => {
+  let sum = 0;
+  for (let i = 0; i < 4; i++) {
+    try {
+      if (i & 1) continue;
+      sum += i;
+    } finally {
+      log("f");
+    }
+    // A continue of the pass before must not repeat here
+    log("a");
+  }
+  return sum;
+}) == "faffaf=2");
+
+// Leaving from the catch block, with the other paths returning
+assert(traceOf(() => {
+  let i = 0;
+  while (true) {
+    try {
+      if (i == 3) return 7;
+      if (i & 1) throw new Error("odd");
+      i++;
+      continue;
+    } catch (e) {
+      if (i == 5) return 8;
+      i++;
+      if (i == 2) continue;
+      break;
+    } finally {
+      log(i.toString());
+    }
+  }
+  return 9;
+}) == "1233=7");
+
+// Break and continue that stay inside the try block do not run it early
+assert(traceOf(() => {
+  let n = 0;
+  try {
+    for (let i = 0; i < 5; i++) {
+      if (i == 1) continue;
+      if (i == 3) break;
+      n += i;
+      log("l");
+    }
+    switch (n) {
+      case 2: log("s"); break;
+      default: log("d");
+    }
+  } finally {
+    log("f");
+  }
+  return n;
+}) == "llsf=2");
+
+// Nested finally blocks run from the inside out
+assert(traceOf(() => {
+  for (let i = 0; i < 3; i++) {
+    try {
+      try {
+        if (i == 0) continue;
+        if (i == 1) break;
+      } finally {
+        log("i");
+      }
+    } finally {
+      log("o");
+    }
+  }
+  return 1;
+}) == "ioio=1");
+assert(traceOf(() => {
+  try {
+    try {
+      return log("r");
+    } finally {
+      log("i");
+    }
+  } finally {
+    log("o");
+  }
+  return 0;
+}) == "rio=1");
+
+// Only the finally blocks between the statement and its loop run
+assert(traceOf(() => {
+  try {
+    while (true) {
+      try {
+        break;
+      } finally {
+        log("i");
+      }
+    }
+    log("a");
+  } finally {
+    log("o");
+  }
+  return 1;
+}) == "iao=1");
+
+// Break out of a switch, continue out of a switch in a loop
+assert(traceOf(() => {
+  let n = 0;
+  for (let i = 0; i < 3; i++) {
+    switch (i) {
+      case 0: {
+        try { break; } finally { log("b"); }
+      }
+      case 1: {
+        try { continue; } finally { log("c"); }
+      }
+      default: n += 10;
+    }
+    n++;
+  }
+  return n;
+}) == "bc=12");
+
+// Leaving from the finally block itself replaces what was pending
+assert(traceOf(() => {
+  while (true) {
+    try {
+      return 1;
+    } finally {
+      log("f");
+      // eslint-disable-next-line no-unsafe-finally
+      break;
+    }
+  }
+  log("a");
+  return 2;
+}) == "fa=2");
+
+// A void call in a return statement still runs
+function voidReturn(): void {
+  try {
+    return logVoid("v");
+  } finally {
+    log("f");
+  }
+}
+function logVoid(text: string): void {
+  log(text);
+}
+trace = "";
+voidReturn();
+assert(trace == "vf");
+
+// A return from an inlined function returns from that function only
+// @ts-ignore: decorator
+@inline
+function inlined(value: i32): i32 {
+  try {
+    if (value & 1) return value;
+  } finally {
+    log("f");
+  }
+  return -value;
+}
+function callInlined(): i32 {
+  let sum = 0;
+  for (let i = 1; i < 5; i++) sum = sum * 10 + inlined(i);
+  return sum;
+}
+trace = "";
+assert(callInlined() == 1 * 1000 - 2 * 100 + 3 * 10 - 4);
+assert(trace == "ffff");
