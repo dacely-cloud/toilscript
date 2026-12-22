@@ -8,6 +8,7 @@
 - Never let a failed ToilDB operation pass for a success or an answer. `Events.append`, `Counter.add`, `Capacity.setTotal`, `Documents.exists` and `Membership.contains` trap when the store is unavailable, like the other operations that cannot report it. `Unique.release` returns whether the caller owned the key, and traps on failure. `create`, `enqueue`, `confirm` and `cancel` still return `false`, and `Db.lastError()` now tells a failure from a plain refusal.
 - Run `finally` blocks when `break` or `continue` leaves the `try` or `catch` block, and run every enclosing one from the inside out for `return` as well. A `return` from an inlined function with `finally` no longer returns from its caller, and `return call()` with a `void` call no longer drops the call.
 - Build URLs in the generated `Server.REST` client by whole path segments, so `:id` never fills part of `:idx`, and reject path parameters that are empty, `.` or `..`, which would request a different route.
+- Keep the promise that malformed `@data` input clears `DataReader.ok` instead of trapping: lengths near 2^31 no longer overflow the bounds check, a message cannot ask for more array elements than it has bytes (plus 65,536 for elements without fields), and arrays nest at most 512 deep, like JSON.
 
 ## [v0.1.68] - 2026-11-17
 

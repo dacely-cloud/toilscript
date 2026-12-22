@@ -29,7 +29,8 @@ export class DataWriter {
         const cap = this.buf.length;
         if (need > cap) {
             let n = cap;
-            while (n < need) n = n << 1;
+            // Unsigned, so that a size beyond the array limit is refused below instead of doubling to 0
+            while (<u32>n < <u32>need) n = n << 1;
             const bigger = new Uint8Array(n);
             memory.copy(bigger.dataStart, this.buf.dataStart, <usize>this.off);
             this.buf = bigger;
@@ -88,18 +89,51 @@ export class DataWriter {
     }
 }
 
+/**
+ * Maximum nesting of arrays within array elements, the same as for JSON. A type that contains
+ * itself decodes recursively, so a small hostile message could otherwise overflow the stack.
+ */
+const DATA_MAX_DEPTH: i32 = 512;
+
+/**
+ * Array elements a message may have beyond one per byte. Only elements without any fields take no
+ * bytes, and only a count bounds those.
+ */
+const DATA_EMPTY_ELEMENTS: u32 = 65536;
+
 export class DataReader {
     private buf: Uint8Array;
     private off: i32 = 0;
-    /** Cleared to false if any read ran past the end of the buffer. */
+    private depth: i32 = 0;
+    private elements: u32;
+    /** Cleared to false if any read ran past the end of the buffer, or an array exceeded a limit. */
     ok: bool = true;
 
     constructor(bytes: Uint8Array) {
         this.buf = bytes;
+        this.elements = <u32>bytes.length + DATA_EMPTY_ELEMENTS;
+    }
+
+    /**
+     * Whether to decode the element at `index` of an array of `count`: the loop condition of the
+     * generated decoders, asked once per element in order and once after the last.
+     */
+    more(index: u32, count: u32): bool {
+        if (!this.ok) return false;
+        if (index == 0) {
+            if (count == 0) return false;
+            if (count > this.elements || ++this.depth > DATA_MAX_DEPTH) return this.ok = false;
+            this.elements -= count;
+        } else if (index == count) {
+            --this.depth;
+            return false;
+        }
+        return true;
     }
 
     private has(n: i32): bool {
-        if (n < 0 || this.off + n > this.buf.length) {
+        // Compared with what is left, as adding a hostile length to the offset can overflow
+        if (n < 0 || n > this.buf.length - this.off) {
             this.ok = false;
             return false;
         }
