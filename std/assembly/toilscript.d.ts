@@ -132,10 +132,18 @@ declare function cache(edgeMinutes: i32, browserSeconds?: i32, privateScope?: bo
 /** Rate-limiting strategy for `@ratelimit`. Values match the runtime `RateLimit` enum. */
 declare enum RateLimit { FixedWindow, SlidingWindow, TokenBucket, TrailingWindow }
 
-/** Rate-limit a route: `@ratelimit(strategy, limit, window)`. */
-declare function ratelimit(strategy: RateLimit, limit: i32, window: i32): ToilRouteDecorator;
+/**
+ * Rate-limit a route or a `@remote`: `@ratelimit(strategy, limit, window)`. The arguments must be
+ * compile-time constants. On a `@rest` or `@service` class it applies to every route without a
+ * `@ratelimit` of its own, and each route keeps its own budget.
+ */
+declare function ratelimit(strategy: RateLimit, limit: i32, window: i32): ((target: Function) => void) & ToilRouteDecorator;
 
-/** Require a valid session for a `@rest` class or route method (`@auth`). 401 otherwise. */
+/**
+ * Require a valid session (`@auth`), 401 otherwise: on a `@rest` or `@service` class, one of its
+ * routes or `@remote` methods, or a free `@remote` function. A class extending a guarded class must
+ * repeat it. Streams check the session in `@connect`.
+ */
 declare function auth(target: Function): void;
 declare function auth(target: Object, propertyKey: string | symbol, descriptor: TypedPropertyDescriptor<any>): void;
 

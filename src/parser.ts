@@ -55,6 +55,7 @@ import {
   StringLiteralExpression,
   ObjectLiteralExpression,
   IntegerLiteralExpression,
+  LiteralExpression,
   PropertyAccessExpression,
   MethodDeclaration,
 
@@ -107,7 +108,9 @@ import {
   WhileStatement,
   ModuleDeclaration,
 
-  mangleInternalPath
+  mangleInternalPath,
+
+  findDecorator
 } from "./ast";
 import { Options } from "./compiler";
 import {
@@ -2928,6 +2931,7 @@ export class Parser extends DiagnosticEmitter {
     let classStream = this.restStreamOf(restDecorator);
     // `@auth` on the controller class guards EVERY route in it.
     let classAuth = this.hasDecoratorKind(declaration.decorators, DecoratorKind.Auth);
+    let classLimit = findDecorator(DecoratorKind.Ratelimit, declaration.decorators);
 
     let blocks = "";
     for (let i = 0, k = members.length; i < k; ++i) {
@@ -2936,7 +2940,7 @@ export class Parser extends DiagnosticEmitter {
       let method = <MethodDeclaration>member;
       let routeDeco = this.routeDecoratorOf(method);
       if (routeDeco == null) continue;
-      let block = this.buildRouteBlock(prefix, classStream, method, routeDeco, classAuth);
+      let block = this.buildRouteBlock(prefix, classStream, method, routeDeco, classAuth, classLimit);
       if (block != null) blocks += block;
     }
     if (blocks.length == 0) return; // no routes -> nothing to wire
@@ -2972,6 +2976,7 @@ export class Parser extends DiagnosticEmitter {
     let members = declaration.members;
     // `@auth` on the @service class guards EVERY @remote method on it (mirrors @rest classAuth).
     let classAuth = this.hasDecoratorKind(declaration.decorators, DecoratorKind.Auth);
+    let classLimit = findDecorator(DecoratorKind.Ratelimit, declaration.decorators);
     // RPC news a fresh instance per call (like a @rest controller), so a @service must be
     // default-constructible: a required-parameter constructor makes the injected `new Class()` fail.
     for (let c = 0, ck = members.length; c < ck; ++c) {
@@ -3015,7 +3020,7 @@ export class Parser extends DiagnosticEmitter {
       }
       // `@ratelimit` then `@auth` guards run BEFORE decode/call, mirroring the @rest emitter; each
       // returns a Response (429 / 401) that the widened RpcFn (-> Response) surfaces via Rpc.dispatch.
-      let guards = this.ratelimitGuardOf(method);
+      let guards = this.ratelimitGuardOf(method, classLimit);
       if (classAuth || this.hasDecoratorKind(method.decorators, DecoratorKind.Auth)) {
         guards += "if(!AuthService.hasSession()){return __toilRpcResp.text(\"unauthorized\\n\",401).setCookie(AuthService.clearSession()).setCookie(AuthService.clearUserCookie());}";
       }
@@ -3224,7 +3229,7 @@ export class Parser extends DiagnosticEmitter {
       callArgs += (p > 0 ? "," : "") + dest;
     }
     // `@ratelimit` / `@auth` on the free @remote, mirroring the @service path (each returns a Response).
-    let guards = this.ratelimitGuardOf(fn);
+    let guards = this.ratelimitGuardOf(fn, null);
     if (this.hasDecoratorKind(fn.decorators, DecoratorKind.Auth)) {
       guards += "if(!AuthService.hasSession()){return __toilRpcResp.text(\"unauthorized\\n\",401).setCookie(AuthService.clearSession()).setCookie(AuthService.clearUserCookie());}";
     }
@@ -3787,7 +3792,7 @@ export class Parser extends DiagnosticEmitter {
   }
 
   /** Generate one `if (method && path-match) { decode; call; encode }` route block. */
-  private buildRouteBlock(prefix: string, classStream: string, method: MethodDeclaration, deco: DecoratorNode, classAuth: bool): string | null {
+  private buildRouteBlock(prefix: string, classStream: string, method: MethodDeclaration, deco: DecoratorNode, classAuth: bool, classLimit: DecoratorNode | null): string | null {
     let dk = deco.decoratorKind;
     let httpMethod: string;
     let routePath: string;
@@ -3853,7 +3858,7 @@ export class Parser extends DiagnosticEmitter {
     // any other work, so it shields the auth/body path from a flood and rate-
     // limits unauthenticated brute-force too. Keyed host-side by the unspoofable
     // peer IP. Runs before the `@auth` guard.
-    s += this.ratelimitGuardOf(method);
+    s += this.ratelimitGuardOf(method, classLimit);
     // `@auth` (on the route or the controller): reject before the handler runs
     // when there is no valid session. `AuthService` is an ambient global; it
     // reads the current request's session cookie. The handler then calls
@@ -3913,52 +3918,78 @@ export class Parser extends DiagnosticEmitter {
   }
 
   /**
-   * The rate-limit guard to prepend to a route block when the handler carries
-   * `@ratelimit(strategy, limit, window)`, else `""`. `strategy` is a member of
-   * the `RateLimit` enum (`FixedWindow`/`SlidingWindow`/`TokenBucket`) or a bare
-   * integer tag; `limit` and `window` must be integer literals (mirrors
-   * `@cache`). Lowers to a single ambient `RateLimitService.guard(...)` call that
-   * returns a `429` `Response` when over the limit, or `null` to proceed. A
-   * malformed decorator yields `""` (no guard) rather than miscompiling.
+   * The rate-limit guard to prepend to a route block when the handler, or else
+   * its class, carries `@ratelimit(strategy, limit, window)`, else `""`. A class
+   * decorator is shorthand for writing it on every route that has none of its
+   * own, so each route keeps its own budget. Lowers to a single ambient
+   * `RateLimitService.guard(...)` call that returns a `429` `Response` when over
+   * the limit, or `null` to proceed. A decorator that cannot be lowered is an
+   * error: a route must never compile without the guard its author wrote.
    */
-  private ratelimitGuardOf(method: FunctionDeclaration): string {
-    let decos = method.decorators;
-    if (decos == null) return "";
-    for (let i = 0, k = decos.length; i < k; ++i) {
-      if (decos[i].decoratorKind != DecoratorKind.Ratelimit) continue;
-      let args = decos[i].args;
-      if (args == null || args.length < 3) return ""; // need (strategy, limit, window)
-      let tag = this.ratelimitStrategyTag(args[0]);
-      if (tag.length == 0) return ""; // unrecognized strategy -> no guard
-      let limit = args[1];
-      let window = args[2];
-      if (!(limit instanceof IntegerLiteralExpression) || !(window instanceof IntegerLiteralExpression)) {
-        return ""; // non-literal limit/window -> fail safe (no guard)
-      }
-      let routeId = this.ratelimitRouteCounter++;
-      return "{const __rl=RateLimitService.guard(" + routeId.toString() + "," + tag + "," +
-        limit.range.toString() + "," + window.range.toString() + ");if(__rl!=null){return __rl;}}";
+  private ratelimitGuardOf(method: FunctionDeclaration, classLimit: DecoratorNode | null): string {
+    let deco = findDecorator(DecoratorKind.Ratelimit, method.decorators);
+    if (deco == null) deco = classLimit;
+    if (deco == null) return "";
+    let args = deco.args;
+    if (args == null || args.length != 3) {
+      this.error(DiagnosticCode.User_defined_0, deco.range,
+        "write the rate limit as @ratelimit(strategy, limit, window), e.g. @ratelimit(RateLimit.FixedWindow, 10, 60)");
+      return "";
     }
-    return "";
+    let strategy = this.ratelimitStrategy(args[0]);
+    if (strategy.length == 0) return "";
+    // The compiler evaluates constant expressions, so it also decides what is constant: the branch
+    // holding ERROR(...) is only dropped when its condition is a compile-time `false`. No code remains.
+    let checks = "";
+    if (strategy.length > 1) {
+      checks += this.ratelimitCheck(strategy + "<0||" + strategy + ">3", "strategy", "one of the RateLimit members (0 to 3)", method);
+    }
+    let limit = args[1].range.toString();
+    if (!(args[1] instanceof IntegerLiteralExpression)) {
+      limit = "(" + limit + ")";
+      checks += this.ratelimitCheck(limit + "<0", "limit", "not negative", method);
+    }
+    let window = args[2].range.toString();
+    if (!(args[2] instanceof IntegerLiteralExpression)) {
+      window = "(" + window + ")";
+      checks += this.ratelimitCheck(window + "<0", "window", "not negative", method);
+    }
+    let routeId = this.ratelimitRouteCounter++;
+    return "{" + checks + "const __rl=RateLimitService.guard(" + routeId.toString() + "," + strategy + "," +
+      limit + "," + window + ");if(__rl!=null){return __rl;}}";
+  }
+
+  /** A compile-time check that a `@ratelimit` argument is constant and in range. */
+  private ratelimitCheck(invalid: string, argument: string, range: string, method: FunctionDeclaration): string {
+    return "if(" + invalid + ")ERROR(" + JSON.stringify(
+      "the " + argument + " of the @ratelimit on '" + method.name.text + "' must be a compile-time constant and " + range +
+      ": use a number, a `const`, or an expression of those"
+    ) + ");";
   }
 
   /**
-   * The integer strategy tag to emit for a `@ratelimit` strategy argument:
-   * `RateLimit.SlidingWindow` -> "1", `RateLimit.TokenBucket` -> "2",
-   * `RateLimit.TrailingWindow` -> "3", any other
-   * member (incl. `FixedWindow`) -> "0", an explicit integer literal passes
-   * through verbatim (the host clamps an unknown tag to FixedWindow). Returns
-   * "" when the argument is neither, so the caller emits no guard.
+   * The strategy tag to emit for a `@ratelimit` strategy argument: the value of a
+   * `RateLimit` member, an integer literal as written, or any other expression in
+   * parentheses for {@link ratelimitCheck}. Reports and returns "" when the
+   * argument cannot name a strategy.
    */
-  private ratelimitStrategyTag(arg: Expression): string {
-    if (arg instanceof IntegerLiteralExpression) return arg.range.toString();
+  private ratelimitStrategy(arg: Expression): string {
     if (arg instanceof PropertyAccessExpression) {
-      let p = (<PropertyAccessExpression>arg).property.text;
+      let access = <PropertyAccessExpression>arg;
+      let p = access.property.text;
+      if (p == "FixedWindow") return "0";
       if (p == "SlidingWindow") return "1";
       if (p == "TokenBucket") return "2";
       if (p == "TrailingWindow") return "3";
-      return "0"; // FixedWindow or any unknown member -> cheapest always-on default
+      if (access.expression.range.toString() != "RateLimit") return "(" + arg.range.toString() + ")";
+    } else if (arg instanceof IntegerLiteralExpression) {
+      let text = arg.range.toString();
+      if (text == "0" || text == "1" || text == "2" || text == "3") return text;
+    } else if (!(arg instanceof LiteralExpression)) {
+      return "(" + arg.range.toString() + ")";
     }
+    this.error(DiagnosticCode.User_defined_0, arg.range,
+      "unknown @ratelimit strategy: use RateLimit.FixedWindow, RateLimit.SlidingWindow, RateLimit.TokenBucket or RateLimit.TrailingWindow");
     return "";
   }
 

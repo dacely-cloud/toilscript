@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Never compile a route without the guard its author wrote. `@ratelimit` accepts constant expressions and named constants (`5 * MINUTE`), and works on a `@rest` or `@service` class for every route without a limit of its own. Anything that cannot become a guard is now a compile error: other argument shapes, `@auth` with arguments, guards on streams, plain functions and methods without a route, names such as `@Auth` or `@rateLimit`, and a controller that extends a guarded class without repeating the guard. A transform that implements such a name itself must remove the decorator.
+
 ## [v0.1.68] - 2026-11-17
 
 - Merge AssemblyScript's current `main`, commit `b6bda05c29c9eb7d07d7f6cb2703508483b30493` (v0.28.20), including faster calendar calculations and the compact-imports feature flag. Preserve ToilScript's unsigned `Date.now()` host ABI and all fork compiler, standard library, metadata, and editor extensions.
