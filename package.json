@@ -35,7 +35,7 @@
     "@types/node": "^26.6.12",
     "@typescript-eslint/scope-manager": "^8.77.0",
     "as-float": "^1.0.1",
-    "diff": "^9.0.0",
+    "diff": "^10.0.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "glob": "^15.0.9",
